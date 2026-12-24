@@ -1,0 +1,7 @@
+# GitHub Actions only. Do not install this file on the local editing machine.
+Nuitka==4.4.4
+ordered-set==4.1.0
+packaging==26.4
+setuptools==84.2.1
+wheel==0.48.0
+zstandard==0.26.0

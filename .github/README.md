@@ -1,0 +1,15 @@
+# GitHub Actions
+
+`workflows/build-arm64.yml` membangun binary testing pada runner native
+`ubuntu-24.04-arm`, melalui push kode ke main atau manual dispatch. Permission
+workflow hanya `contents: read`; PAT pengguna tidak disimpan pada workflow.
+
+Pipeline menjalankan suite source, tes owner native privileged, build standalone
+dan uji driver, lalu onefile dan self-install/uninstall. Container Ubuntu 24.04
+minimal tanpa Python/Node terpisah menjalankan driver lokal dengan jaringan
+dinonaktifkan. SDK tidak mengunduh atau membuka browser saat tes ini.
+
+Artifact memakai tar agar permission executable terjaga. Isinya satu binary,
+SHA-256, build-info dengan commit/run/versi dependency, dan notices dependency.
+Build toolchain hanya dipasang pada runner Actions. Tidak ada workflow release,
+tag, atau build amd64 pada tahap testing ARM64 ini.

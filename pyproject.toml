@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "viefaucet-cli"
+dynamic = ["version"]
+description = "A modular CLI for Vie Faucet accounts and dashboards."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "alpian9890" }]
+dependencies = ["tomlkit==0.13.2"]
+
+[project.optional-dependencies]
+browser = ["cloakbrowser==0.8.1"]
+
+[project.scripts]
+vie = "vie.cli:main"
+
+[project.urls]
+Repository = "https://github.com/alpian9890/vfc"
+Issues = "https://github.com/alpian9890/vfc/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["vie", "vie.*"]
+namespaces = false
+
+[tool.setuptools.dynamic]
+version = { attr = "vie.__version__" }

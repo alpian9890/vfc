@@ -1,0 +1,4 @@
+# Optional source login/provisioning SDK. Does not install stock Chromium.
+# Browser itself is downloaded only through the explicit provisioning command.
+-r source.txt
+cloakbrowser==0.8.1

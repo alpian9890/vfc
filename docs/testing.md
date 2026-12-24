@@ -1,0 +1,277 @@
+# Panduan uji source per fitur
+
+Status: implementasi development, belum rilis. Build binary testing ARM64
+dilakukan hanya di GitHub Actions. Tidak ada akses akun produksi. Uji otomatis
+menggunakan data sintetis dan filesystem sementara. Checklist end-to-end di
+bawah sengaja belum dicentang.
+
+## Binary testing dari Actions
+
+Ekstrak `vie-linux-arm64.tar.gz`, lalu dari direktori `vie-linux-arm64`:
+
+```bash
+sha256sum -c vie-arm64.sha256
+./vie-arm64 --version
+./vie-arm64 install --prefix "$HOME/.local"
+export PATH="$HOME/.local/bin:$PATH"
+vie doctor --check-driver
+```
+
+Binary membawa Python, SDK dan driver Node internal. Lewati instalasi dependency
+Python pada bagian source di bawah. Untuk contoh berikutnya, gunakan `vie` dari
+prefix tersebut sebagai pengganti `./vie`; file `./vie` pada root repo adalah
+launcher source. Jangan memulai login/browser sebagai root. Library OS browser
+dan key vendor tetap diperlukan. `doctor --check-driver` hanya menguji driver
+lokal; keberhasilannya belum membuktikan browser atau login produksi.
+
+## 1. Siapkan environment source
+
+Gunakan Python 3.12+ dan user Linux biasa pada checkout yang dapat diakses user
+tersebut. Jangan memulai browser/login dengan sudo. Ubuntu 24.04 amd64/arm64
+merupakan target; UID emulasi Termux/PRoot bukan bukti dukungan rilis.
+
+Help dapat dicoba langsung dari root repo:
+
+```bash
+./vie --help
+./vie --version
+```
+
+Launcher tersebut adalah script Python. Ia tidak memasang program atau membuat
+binary/cache bytecode proyek.
+
+Jika belum mempunyai dependency core, wheel kecil dapat dipasang ke cache user
+tanpa compiler, virtualenv, atau perubahan paket Python sistem:
+
+```bash
+python3 -m pip install --only-binary=:all: --no-compile --target ~/.cache/vie-source-deps -r requirements/source.txt
+export PYTHONPATH="$HOME/.cache/vie-source-deps"
+```
+
+Saat pengerjaan, TOML Kit sudah disiapkan di `/tmp/viefaucet-source-deps` untuk
+pengujian terisolasi. Pada sesi/user yang dapat membaca direktori tersebut,
+alternatif sementara adalah `PYTHONPATH=/tmp/viefaucet-source-deps ./vie ...`.
+Direktori `/tmp` tidak dianggap instalasi permanen dan bisa hilang saat reboot.
+
+Tidak perlu memasang Nuitka, compiler, stock Chromium, atau desktop untuk tahap
+source ini. SDK/browser nyata belum dipasang oleh proses pengerjaan proyek.
+
+## 2. User-agent dan inisialisasi state
+
+```bash
+./vie useragent
+./vie useragent reset
+./vie useragent --json
+./vie useragent set "vie-review/1.0"
+./vie useragent
+./vie useragent reset
+```
+
+Pemanggilan show pertama tidak membuat state. Reset/set membuat state milik user
+jika belum ada, menyimpan perubahan atomik, dan menulis log yang diizinkan.
+Sebelum login nyata, reset mengembalikan kebijakan `auto`. UA HTTP awal dapat
+berupa `vie/<versi>` sampai UA browser tersedia dari sesi login terverifikasi.
+
+- [ ] Show tidak membuka browser atau mengubah file.
+- [ ] Set/reset mempertahankan key dan komentar konfigurasi lain.
+- [ ] `~/.viefaucet` bermode 0700; config, session/env/log yang ada bermode 0600.
+
+## 3. Env dan doctor offline
+
+```bash
+./vie env --show-source
+./vie env --json
+./vie doctor
+./vie doctor --json
+```
+
+Semua nilai env tersamarkan. Nilai kosong yang diset secara eksplisit tidak
+berarti unset dan tidak diam-diam memakai fallback. Shell menang atas file;
+license store vendor adalah fallback key.
+
+State yang belum diinisialisasi menghasilkan FAIL core. Sesi, key, atau SDK yang
+belum tersedia dapat menjadi WARN. `not_checked` untuk jaringan/launch bukan
+berarti komponen telah diuji. Exit doctor 0 berarti tidak ada FAIL; WARN tetap
+harus dibaca sebelum menguji fitur yang memerlukannya.
+
+Jika hanya mode file state sendiri yang keliru:
+
+```bash
+./vie doctor --fix-perms
+```
+
+Flag ini eksplisit mengubah permission. Ia tidak mengikuti symlink, memperbaiki
+owner asing, mengunduh browser, atau mengubah state user lain.
+
+- [ ] Env tidak menampilkan nilai key, token, atau rahasia lain.
+- [ ] Doctor offline tidak membuat file atau memulai driver/browser.
+- [ ] Doctor menjelaskan SDK, key, state, atau permission yang belum siap.
+
+## 4. SDK dan provisioning browser
+
+Langkah ini memerlukan unduhan dependency runtime, termasuk driver SDK. Jalankan
+hanya ketika akan menguji browser nyata; ini bukan build executable:
+
+```bash
+python3 -m pip install --only-binary=:all: --no-compile --upgrade --target ~/.cache/vie-source-deps -r requirements/browser.txt
+```
+
+Flag `--only-binary` sengaja dipakai: jika wheel untuk platform tidak tersedia,
+berhenti dan review kebutuhan platform, jangan menggantinya dengan build lokal.
+Dependency transitif SDK masih kandidat; validasi/lock distribusi menunggu C1.
+
+Siapkan key vendor milik Anda melalui salah satu sumber yang didukung. Untuk
+file env, edit `~/.viefaucet/env`, pertahankan key lain, dan gunakan mode 0600:
+
+```text
+CLOAKBROWSER_LICENSE_KEY=cb_ISI_KEY_MILIK_ANDA
+```
+
+Contoh itu hanya placeholder, bukan key. Jangan menaruh nilai rahasia dalam
+argumen, commit, screenshot publik, atau chat. File env dibaca sebagai data,
+bukan shell script.
+
+```bash
+chmod 600 ~/.viefaucet/env
+./vie env --show-source
+./vie install --browser-only --dry-run
+./vie install --browser-only
+./vie doctor --launch-browser
+```
+
+Dry-run tidak memvalidasi key online dan tidak mengunduh apa pun. Command nyata
+memerlukan jaringan, entitlement vendor, dan ruang bebas setidaknya 1 GiB untuk
+unduhan/ekstraksi sementara. Browser disimpan di cache vendor; metadata path
+yang dipilih disimpan privat dalam `~/.viefaucet/browser.json`.
+
+Launch check memakai profil sementara dan `about:blank`, bukan login Google.
+Shared library Linux/font/CA yang diperlukan browser tetap perlu tersedia;
+XFCE, desktop, dan Xvfb tidak menjadi prasyarat. Sandbox tetap aktif. Override
+yang menonaktifkan verifikasi unduhan atau mengganti kanal download ditolak.
+
+- [ ] Provisioning memperoleh binary resmi untuk arsitektur yang benar.
+- [ ] Launch berhasil tanpa display server.
+- [ ] Tidak ada driver/browser tertinggal sesudah check selesai.
+- [ ] Sesi/profil utama tidak berubah oleh launch check.
+
+## 5. Login end-to-end
+
+Gunakan akun sendiri yang sudah ada:
+
+```bash
+./vie login --email-google akun-anda@gmail.com
+./vie doctor --online
+./vie dashboard
+```
+
+Password dimasukkan melalui prompt tersembunyi. `--password-stdin` tersedia bagi
+pengelolaan input privat; jangan memakai password literal di history/argv. OTP
+yang dikenali diminta melalui TTY. Number matching/persetujuan HP tetap dikerjakan
+pemilik akun; CLI menampilkan instruksi dan menunggu dengan deadline.
+
+Consent baru harus dikonfirmasi melalui terminal. Unknown challenge, CAPTCHA,
+penolakan browser, dan metode yang belum didukung menghentikan alur. Tidak ada
+pemecahan CAPTCHA, retry password otomatis, atau fallback GUI.
+
+Untuk mencoba reuse sesi dan login ulang:
+
+```bash
+./vie login
+./vie login --force --email-google akun-anda@gmail.com
+```
+
+Reuse harus memverifikasi sesi melalui API tanpa membuka browser. Email yang
+diminta secara eksplisit tidak boleh diganti diam-diam dengan akun cached.
+Kandidat dari browser baru disimpan setelah verifikasi HTTP dan kecocokan akun
+berhasil. Jika verifikasi gagal, session file lama dipertahankan.
+
+Diagnostik tambahan opt-in:
+
+```bash
+./vie login --debug --screenshot-on-fail --email-google akun-anda@gmail.com
+./vie log --lines 100
+```
+
+Debug aplikasi mencatat operasi/kode/durasi yang aman, bukan protokol atau isi
+kredensial. Screenshot privat dapat memuat informasi akun dan disimpan dalam
+`~/.viefaucet/logs/diagnostics`; review sendiri sebelum membagikannya.
+
+- [ ] Login akun yang dimaksud selesai sampai callback dan verifikasi API.
+- [ ] Reuse sesi tidak membuka browser.
+- [ ] Force login benar-benar mengikuti alur browser.
+- [ ] Consent, OTP, dan approval yang benar-benar diminta akun ini bekerja.
+- [ ] Ctrl-C/timeout berhenti dengan cleanup; sesi lama tidak rusak.
+
+Alur Google saat ini diuji memakai Page simulasi, bukan DOM produksi. Variasi
+bahasa, tampilan, pop-up, atau challenge yang berbeda mungkin memerlukan revisi
+adapter. Tidak ada klaim semua akun/metode 2FA sudah didukung end-to-end.
+
+## 6. Dashboard dan log
+
+```bash
+./vie dashboard
+./vie dashboard --json
+./vie log --lines 100
+./vie log --json --lines 10
+./vie log --follow
+```
+
+Dashboard tidak membuka browser. Identitas wajib valid; endpoint pelengkap
+boleh menghasilkan status partial. Field opsional yang belum tersedia menjadi
+`n/a`. Ketidakcocokan schema identitas adalah error 17, bukan dashboard kosong
+yang dinyatakan sukses. Periksa juga unit/currency dan ketepatan nilai akun.
+
+Log JSON memakai satu object per baris. Follow berpindah pada rotasi; Ctrl-C
+keluar 0. Operasi membaca log tidak menulis log baru untuk dirinya. Retention
+berlaku pada arsip/diagnostik dengan kuota default 64 MiB.
+
+- [ ] Data akun dan unit cocok dengan akun yang diketahui.
+- [ ] JSON valid dan tidak membawa token/cookie/license.
+- [ ] Error jaringan/401/partial dapat dibedakan.
+- [ ] Tail/follow responsif dan tidak menampilkan rahasia atau kontrol terminal.
+
+## 7. Install/uninstall program
+
+Mode installer program MVP adalah binary-only. Sebelum ada artifact:
+
+```bash
+./vie install --dry-run
+```
+
+Exit 2 `binary_required` pada mode source adalah perilaku yang diharapkan.
+Tidak ada binary yang disiapkan diam-diam dan source tidak disalin sebagai
+instalasi sistem. Uji otomatis memakai ELF sintetis untuk filesystem/rollback;
+itu tidak membuktikan self-install Nuitka.
+
+Sesudah artifact tersedia dan build telah diizinkan, barulah lakukan uji nyata
+install/upgrade user-local, sudo, checksum/manifest, source executable luar,
+serta uninstall pada prefix pengujian. Jangan menjalankan build untuk melewati
+gerbang review ini.
+
+Rencana uninstall dapat ditinjau tanpa menghapus apa pun:
+
+```bash
+./vie uninstall --prefix "$HOME/.local" --keep-config --dry-run
+```
+
+Uninstall nyata dilakukan terakhir setelah semua pengujian yang memerlukan sesi.
+Baca daftar target dan prompt default No; `--yes` menghapus konfirmasi, bukan
+validasi. Prefix terpisah tidak memindahkan lokasi state akun. Gunakan
+`--keep-config` untuk mempertahankan sesi/profil/log. Cache browser vendor tidak
+dihapus oleh uninstaller.
+
+- [ ] Artifact nyata lulus self-install, upgrade, dan uninstall — pending build.
+- [ ] Kepemilikan state sudo benar pada Ubuntu native — pending environment native.
+
+## 8. Mencatat hasil dan gerbang berikutnya
+
+Untuk setiap percobaan, catat command tanpa rahasia, OS/arch, versi source/SDK/
+browser, exit code, hasil yang diharapkan, dan hasil aktual. Jangan membagikan
+session.json, env mentah, cookie, password, OTP, atau query callback OAuth.
+Output env masked, doctor JSON, dan cuplikan log yang sudah direview cukup untuk
+triage awal.
+
+Semua checkbox produksi di panduan ini menunggu uji pengguna. Setelah hasilnya
+direview dan revisi yang diperlukan selesai, baru pertimbangkan build GitHub
+Actions. Commit, push, build, dan release tetap memerlukan instruksi berikutnya;
+kelulusan mock test tidak memicu salah satunya.

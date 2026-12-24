@@ -1,0 +1,60 @@
+"""Per-command dependency wiring. Constructors do not create state or import SDKs."""
+
+from dataclasses import dataclass, field
+import os
+from typing import Callable, Mapping
+
+from vie.adapters.storage.config import ConfigStore
+from vie.adapters.storage.environment import Environment
+from vie.adapters.storage.paths import StatePaths, resolve_user
+from vie.adapters.storage.session import JsonSessionStore
+from vie.core.models import CommandName, CommandRequest
+from vie.presentation.prompts import Terminal
+
+
+@dataclass
+class Runtime:
+    paths: StatePaths
+    shell: Mapping[str, str] = field(default_factory=lambda: dict(os.environ), repr=False)
+    terminal: Terminal = field(default_factory=Terminal)
+    api_factory: Callable | None = field(default=None, repr=False)
+    browser_factory: Callable | None = field(default=None, repr=False)
+    _logger: object = field(default=None, init=False, repr=False)
+
+    @classmethod
+    def for_request(cls, request: CommandRequest):
+        elevated = request.command in {CommandName.INSTALL, CommandName.UNINSTALL} and not request.options.get("browser_only")
+        return cls(StatePaths(resolve_user(elevated_command=elevated)))
+
+    @property
+    def configs(self):
+        return ConfigStore(self.paths)
+
+    @property
+    def sessions(self):
+        return JsonSessionStore(self.paths)
+
+    def environment(self):
+        return Environment(self.paths, self.shell)
+
+    def api(self):
+        from vie.adapters.api.client import VieApiClient
+        return (self.api_factory or VieApiClient)(self.configs.load())
+
+    def browser(self):
+        from vie.adapters.browser.provider import CloakBrowserProvider
+        return (self.browser_factory or CloakBrowserProvider)(self.paths, self.configs.load(), self.environment(), self.terminal)
+
+    def log(self, component: str, message: str, *, level: str = "INFO", debug: bool = False):
+        from vie.observability.logs import SafeLogger
+        try:
+            if self._logger is None:
+                config = self.configs.load()
+                selected = self.environment().get("VIE_LOG_LEVEL").value
+                if selected is not None and selected not in {"DEBUG", "INFO", "WARNING", "ERROR"}:
+                    raise ValueError
+                self._logger = SafeLogger(self.paths, config, "DEBUG" if debug else selected)
+            self._logger.event(level, component, message)
+        except Exception:
+            # A broken log configuration cannot undo a successful state operation.
+            self.terminal.say("Log tidak tersedia; operasi utama tidak dibatalkan.")

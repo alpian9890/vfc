@@ -1,0 +1,103 @@
+# Arsitektur implementasi source
+
+Status: source `0.1.0.dev1` untuk uji manual. Validasi binary C1 dan autentikasi
+produksi C2 belum selesai. Workflow testing ARM64 berjalan di GitHub Actions;
+publikasi release dan amd64 masih menyusul.
+
+## Alur
+
+```text
+__main__ / launcher source
+  -> cli: parse argumen, output, exit code
+  -> CommandRequest
+  -> bootstrap: Application / registry
+  -> commands.router
+  -> services.commands + Runtime
+  -> adapter API / browser / storage atau pengelola instalasi
+  -> CommandResult / AppError
+  -> presentation: text / JSON / JSON Lines streaming
+```
+
+Help/version berhenti sebelum bootstrap. Runtime diresolusi per command;
+install/uninstall mengenali owner penginisiasi sudo/pkexec. Runtime dapat diinjeksi
+ke test dengan home sementara dan API/browser sintetis. Tidak ada global singleton
+sesi, SDK browser, atau konfigurasi pengguna.
+
+## Batas modul
+
+| Bagian | Tanggung jawab |
+|---|---|
+| `core` | DTO, Protocol, error/exit code, deadline Linux; tanpa SDK |
+| `adapters/storage` | Identitas/home, private dirs, lock, no-follow read, atomic write, config/env/session |
+| `adapters/api` | HTTPS, same-origin redirect, batas ukuran/deadline/retry GET, pemetaan identitas dan data publik |
+| `adapters/browser` | SDK CloakBrowser lazy, provisioning terpisah, persistent context, state machine login, cleanup |
+| `services` | Validasi kandidat sesi lewat API, pemilihan akun, dashboard, diagnosis, orkestrasi command |
+| `installation` | Kandidat ELF, manifest prefix, preflight, staging/rollback, uninstall |
+| `observability` | Log privat terkoordinasi lintas proses, redaksi, kuota/retention, reverse tail/follow |
+| `presentation` | Formatter publik dan interaksi terminal; tanpa interpretasi raw exception SDK |
+
+Kontrak API/DOM masih kandidat dan terisolasi pada adapter. Response produksi
+belum dicocokkan dengan fixture nyata. Model internal tidak mengklaim field
+backend sudah terbukti; response yang tidak dikenali menghasilkan error 17.
+
+## Efek samping
+
+- Help/version, env, useragent show, log, dan doctor default tidak membuat state,
+  mengunduh browser, atau menjalankan login. Doctor default melaporkan pemeriksaan
+  online/launch sebagai `not_checked`.
+- Dry-run hanya memeriksa/menggambarkan target. Kandidat binary tidak dieksekusi,
+  lock baru tidak dibuat, dan logger file tidak diaktifkan.
+- Mutasi config/session memakai lock dan atomic replace. Logger hanya digunakan
+  pada command yang mengizinkan perubahan; uninstall tidak membuat ulang log
+  setelah state dihapus.
+- Log reader mengikuti snapshot inode/offset dari file yang benar-benar dibaca.
+  Batas output dan memori tetap diterapkan pada file yang tidak normal.
+- Browser SDK diimpor hanya pada operasi browser eksplisit. Path lokal diteruskan
+  melalui mekanisme SDK yang didukung, auto-update dinonaktifkan selama operasi,
+  dan override yang menonaktifkan pemeriksaan unduhan vendor ditolak.
+- `doctor --check-driver` mengimpor SDK dan menjalankan transport Node lokal
+  tanpa browser/license/jaringan. Flag ini membedakan verifikasi driver dari
+  `--launch-browser`; doctor default tetap tidak menjalankan driver.
+- Integrasi memakai headless dengan sandbox, tanpa humanization atau penambahan
+  patch fingerprint aplikasi. Kebijakan penyedia autentikasi tetap berlaku.
+
+## Login
+
+Sesi yang masih valid dipakai kembali hanya jika cocok dengan akun yang diminta.
+Jika perlu login baru, adapter memakai profil privat, mengutamakan kontrol Google
+pada SPA, dan menyediakan fallback bootstrap historis dalam origin browser.
+Token profil lama dibersihkan dari key auth SPA sebelum alur baru; cookie Google
+persisten tetap dipertahankan.
+
+Email/password, consent, OTP yang dikenali, pilihan metode, dan persetujuan HP
+melibatkan pemilik akun. Unknown challenge/browser rejection tidak memicu loop
+kredensial atau fallback GUI. Kandidat sesi belum menjadi sesi aktif sampai
+identitas berhasil diverifikasi dari HTTP client dan cocok dengan pilihan user.
+Kegagalan verifikasi mempertahankan sesi lama.
+
+Penutupan context juga menghentikan driver melalui lifecycle SDK. Deadline,
+exception, dan Ctrl-C mempunyai cleanup. Perilaku ini diuji dengan SDK simulasi;
+cleanup proses native dan seluruh variasi Google masih harus diuji secara nyata.
+
+## Operasi privileged
+
+Manifest program berada di prefix, terpisah dari state akun. Identitas ELF saja
+bukan bukti kepemilikan target; perubahan/penghapusan memeriksa manifest, ownership,
+path, dan checksum. Kandidat asing tidak dieksekusi otomatis sebagai root.
+
+Penulisan state pengguna dari proses sudo menurunkan effective UID/GID terlebih
+dahulu, memverifikasi UID/filesystem UID kernel serta tidak adanya effective
+capabilities, lalu memulihkan identitas proses. Jika environment hanya mengemulasi
+UID atau tidak mendukung pergantian hak yang benar, operasi tersebut menolak
+melanjutkan. Ini tidak sama dengan memvalidasi sudo pada Linux native.
+
+## Bukti dan pekerjaan berikutnya
+
+Suite source memakai file sementara, fake transport, dan SDK/Page simulasi.
+Ia memeriksa preservation sesi/config, masking, retry, unknown schema, account
+mismatch, deadline, rollback, redaksi, concurrency, dan rotasi. Tidak ada akun
+Google atau key vendor produksi dalam test.
+
+Uji manual mengikuti [testing.md](testing.md). Self-install onefile, resource
+bundling driver, libc, Linux native sudo, dan amd64/arm64 harus dibuktikan pada
+fase berikutnya. Build tetap hanya melalui GitHub Actions setelah diizinkan.

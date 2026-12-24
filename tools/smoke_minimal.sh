@@ -1,0 +1,24 @@
+#!/bin/sh
+# Runs inside a disposable native ARM64 Ubuntu 24.04 container, without network.
+set -eu
+test "$(uname -m)" = aarch64
+! command -v python3
+! command -v node
+case "$(/artifact/vie-arm64 --version)" in
+    'vie '[0-9]*) ;;
+    *) exit 1 ;;
+esac
+cd /tmp
+/artifact/vie-arm64 login --help >/dev/null
+/artifact/vie-arm64 install --prefix /opt/vie-test --no-env
+/opt/vie-test/bin/vie doctor --check-driver --json > /tmp/doctor.json
+# Require these successful checks; warning-only OS browser libraries are expected.
+tr -d '\n ' < /tmp/doctor.json > /tmp/doctor-compact.json
+grep -q '"name":"driver_runtime","capability":"login","status":"OK"' /tmp/doctor-compact.json
+/opt/vie-test/bin/vie useragent set 'Vie-Minimal-CI/1'
+/opt/vie-test/bin/vie useragent --json
+/opt/vie-test/bin/vie useragent reset
+/opt/vie-test/bin/vie env --json
+/opt/vie-test/bin/vie uninstall --prefix /opt/vie-test --yes
+test ! -e /opt/vie-test/bin/vie
+echo 'PASS: Ubuntu minimal, offline SDK/Node driver and self-install without system Python/Node'

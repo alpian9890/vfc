@@ -1,0 +1,111 @@
+# viefaucet-cli
+
+Implementasi source `vie` untuk Ubuntu 24.04 amd64/arm64. Versi development:
+`0.1.0.dev1`. Spesifikasi produk tetap berada di [PRD.md](PRD.md).
+
+## Status
+
+Delapan command sudah mempunyai handler nyata. Pengujian otomatis menggunakan
+filesystem sementara, API sintetis, serta SDK/Page browser simulasi. Login Google,
+kontrak API produksi, dan binary Nuitka belum dianggap lulus end-to-end.
+
+| Command | Implementasi source |
+|---|---|
+| `install` | Preflight, dry-run, copy executable, manifest, rollback, state owner; provisioning browser eksplisit |
+| `uninstall` | Validasi target/hash/manifest, konfirmasi, staging/recovery, keep-config |
+| `login` | Sesi valid dapat dipakai kembali; login headless, verifikasi identitas API, penyimpanan atomik |
+| `useragent` | Show/set/reset, UA auto dari sesi, edit TOML mempertahankan key/komentar |
+| `dashboard` | HTTP terbatas, profil wajib, endpoint pelengkap, presisi desimal, text/JSON |
+| `log` | Reverse tail, arsip, follow rotasi, JSON Lines, redaksi |
+| `doctor` | Pemeriksaan offline, permission, metadata SDK/driver, sesi, env/license; online/launch opt-in |
+| `env` | Precedence shell/file/vendor store, empty vs unset, seluruh nilai masked |
+
+Browser hanya diperoleh lewat `install --browser-only`. Login memakai executable
+lokal; tidak mengunduh browser diam-diam. SDK browser adalah dependency opsional
+source dan disertakan bersama driver pada binary testing ARM64. Executable
+browser vendor tetap diunduh terpisah oleh pemilik license.
+
+## Binary testing ARM64
+
+Workflow [Build Linux ARM64 testing binary](https://github.com/alpian9890/vfc/actions/workflows/build-arm64.yml)
+membangun di runner native `ubuntu-24.04-arm`, tanpa build di mesin lokal.
+Artifact `vie-linux-arm64-<commit>` berisi arsip `vie-linux-arm64.tar.gz`: binary,
+checksum SHA-256, build-info, dan notices. Ini artifact development untuk uji
+manual, belum merupakan rilis MVP yang teruji di dua arsitektur.
+
+Setelah arsip diekstrak, jalankan dari folder `vie-linux-arm64`:
+
+```bash
+sha256sum -c vie-arm64.sha256
+./vie-arm64 --version
+./vie-arm64 install --prefix "$HOME/.local"
+"$HOME/.local/bin/vie" doctor --check-driver
+"$HOME/.local/bin/vie" login --help
+```
+
+Python/Node terpisah tidak diperlukan oleh artifact. Browser memerlukan library
+OS serta key vendor dan dijalankan sebagai user biasa. Urutan provisioning dan
+uji setiap fitur ada di [docs/testing.md](docs/testing.md).
+
+## Menjalankan source
+
+Dari direktori repo, tanpa instalasi program atau build:
+
+```bash
+./vie --help
+./vie --version
+./vie login --help
+```
+
+Launcher `vie` merupakan file Python, bukan executable hasil kompilasi. Jalur
+alternatif tetap tersedia:
+
+```bash
+PYTHONPATH=src python3 -B -m vie --help
+```
+
+Help/version dan command read-only tidak memerlukan SDK browser. Perubahan
+konfigurasi memerlukan `tomlkit`; login/provisioning memerlukan SDK CloakBrowser.
+Petunjuk menyiapkan dependency source dan urutan mencoba setiap command ada di
+[docs/testing.md](docs/testing.md). Login/browser dijalankan sebagai user biasa,
+dengan checkout yang dapat diakses user tersebut; sudo hanya untuk instalasi program.
+
+## Pengujian otomatis
+
+Gunakan environment source yang mempunyai `tomlkit==0.13.2`:
+
+```bash
+PYTHONPATH=src python3 -B -m unittest discover -s tests -v
+```
+
+Untuk dependency kecil yang disiapkan selama pengerjaan di `/tmp`:
+
+```bash
+PYTHONPATH=src:/tmp/viefaucet-source-deps python3 -B -m unittest discover -s tests -v
+```
+
+SDK besar, browser, compiler, dan akses akun tidak diperlukan oleh suite ini.
+Pengujian sudo dengan perpindahan UID tidak dianggap terbukti pada environment
+UID emulasi; pengujian native ditandai pending. Pengujian installer memakai ELF
+sintetis dan verifier yang diinjeksi, bukan artifact Nuitka yang belum dibangun.
+
+## Arsitektur
+
+`cli` -> `commands` -> `services` -> `adapters` dengan model/error/kontrak pada
+`core`. `bootstrap` menyambungkan dependency. Output text/JSON berada di
+`presentation`, instalasi pada `installation`, log/retention pada `observability`.
+
+Lihat [docs/architecture.md](docs/architecture.md) untuk batas modul dan
+[docs/testing.md](docs/testing.md) untuk batas bukti serta checklist uji manual.
+Snapshot verifikasi source terakhir ada di [docs/test-results.md](docs/test-results.md).
+
+## Batas tahap ini
+
+- Build binary hanya di GitHub Actions. Workflow saat ini khusus testing ARM64;
+  build amd64 dan publikasi release masih menyusul.
+- SDK/browser nyata belum dipasang pada mesin lokal pengerjaan. Hanya wheel
+  TOML Kit 37 KB disiapkan di `/tmp` untuk uji source, tanpa build paket.
+- Unit/integration test tidak membuktikan seluruh variasi DOM Google atau schema
+  backend produksi; kegagalan yang belum dikenali berhenti dengan exit code jelas.
+- Workflow menguji driver tanpa membuka browser dan tanpa akun/key produksi.
+  Hasil run tercatat pada build-info artifact; login Google nyata tetap diuji user.
