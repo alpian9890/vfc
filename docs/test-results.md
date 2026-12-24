@@ -211,5 +211,31 @@ belum mencakup semua exception SDK.
 - Help/version, parsing sintaks, dan whitespace source lulus. Tidak ada dependency
   baru atau toolchain build yang dipasang secara lokal.
 
-Build ARM64 dan upgrade lokal dilakukan melalui hasil GitHub Actions setelah
-commit. Login Google hingga verifikasi API tetap menunggu uji pemilik akun.
+Hasil build dan upgrade:
+
+- [Run 51640007254](https://github.com/alpian9890/vfc/actions/runs/51640007254): **success**.
+- Commit artifact: `cd9da7b29468e4b6dd7f5ebb1fc6f899d84e147c`.
+- CI: 125 tes, 124 lulus dan 1 skip; tes UID native dijalankan lagi sebagai root
+  dan lulus. Tes memakai kelas timeout SDK asli juga lulus.
+- Standalone/SDK/driver, onefile/self-install, dan Ubuntu minimal tanpa
+  Python/Node terpisah lulus.
+- Binary ARM64: 48.892.632 byte; SHA-256
+  `2e2bbd1a13386c849cf43398ba3e293cd349dbf6b5cc9badb693f4c763f1c05d`.
+- Unduhan cocok dengan checksum, ELF ARM64, run ID, commit, dan versi build-info.
+  `/usr/local/bin/vie` kini menampilkan `vie 0.1.0.dev5`.
+- Hash config/session, nilai env yang sudah ada, dan hash file cookie/history/
+  preferences pada profil Google dipertahankan selama upgrade.
+- Probe kegagalan yang disengaja memakai override executable browser yang tidak
+  ada menghasilkan exit 14 sebelum browser dibuka. Error binary terpasang
+  menyertakan kode/tahap/operasi/halaman/jenis exception, metadata JSON tersimpan,
+  dan status screenshot menjelaskan bahwa halaman belum tersedia. Probe ini
+  meninggalkan satu catatan diagnostik untuk bukti pengujian.
+- `doctor --check-driver --json`: exit **0**; SDK, manifest/checksum dan transport
+  Node berhasil diperiksa.
+- `doctor --launch-browser --no-browser-sandbox --json`: exit **0**; launch
+  headless dengan profil sementara pada `about:blank` berhasil dan profil ditutup.
+  UA browser aktual sama dengan HTTP UA.
+
+Build hanya di GitHub Actions; shortcut lokal `dist/vie-arm64` menunjuk artifact
+dev5. Login Google sampai callback dan verifikasi API masih menunggu percobaan
+pemilik akun; probe lokal tidak menjalankan login Google baru.
