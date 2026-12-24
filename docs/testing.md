@@ -231,6 +231,14 @@ Alur Google saat ini diuji memakai Page simulasi, bukan DOM produksi. Variasi
 bahasa, tampilan, pop-up, atau challenge yang berbeda mungkin memerlukan revisi
 adapter. Tidak ada klaim semua akun/metode 2FA sudah didukung end-to-end.
 
+Regresi login pada `0.1.0.dev4` mencakup halaman identifier yang terlambat
+dirender saat URL sudah memuat `prompt=consent` atau nested redirect consent,
+identifier bertipe teks, transisi setelah submit, dan consent yang tombolnya
+belum siap. Halaman email/password harus meminta input yang sesuai dan tidak
+menampilkan `Setujui akses ini?`. Prompt tersebut hanya untuk consent sebenarnya,
+setelah teks stabil dan tombol Allow/Continue siap. Tombol Next pada form login
+tidak diperlakukan sebagai tombol persetujuan.
+
 ## 6. Dashboard dan log
 
 ```bash

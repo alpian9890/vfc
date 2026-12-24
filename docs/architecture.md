@@ -1,6 +1,6 @@
 # Arsitektur implementasi source
 
-Status: `0.1.0.dev3` untuk uji manual. Packaging/driver binary C1 ARM64 sudah
+Status: `0.1.0.dev4` untuk uji manual. Packaging/driver binary C1 ARM64 sudah
 lulus CI; autentikasi produksi C2 masih menunggu uji pemilik akun. Workflow
 testing ARM64 berjalan di GitHub Actions; publikasi release dan amd64 menyusul.
 
@@ -84,6 +84,14 @@ melibatkan pemilik akun. Unknown challenge/browser rejection tidak memicu loop
 kredensial atau fallback GUI. Kandidat sesi belum menjadi sesi aktif sampai
 identitas berhasil diverifikasi dari HTTP client dan cocok dengan pilihan user.
 Kegagalan verifikasi mempertahankan sesi lama.
+
+Pengenalan consent memakai teks permintaan akses atau path halaman consent yang
+dikenali; parameter query OAuth tidak menentukan tahap halaman. Form identifier
+yang terlihat dikenali lewat tipe email, nama identifier, atau autocomplete
+username. Form yang masih terlihat setelah submit ditunggu tanpa mengirim ulang
+kredensial. Halaman dinamis yang belum dikenali diberi waktu hingga 15 detik,
+tetap dibatasi deadline login keseluruhan. Prompt consent hanya muncul setelah
+tombol Allow/Continue yang dikenali aktif dan teks halaman stabil pada dua poll.
 
 Penutupan context juga menghentikan driver melalui lifecycle SDK. Deadline,
 exception, dan Ctrl-C mempunyai cleanup. Perilaku ini diuji dengan SDK simulasi;

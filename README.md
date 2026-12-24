@@ -1,7 +1,7 @@
 # viefaucet-cli
 
 Implementasi source `vie` untuk Ubuntu 24.04 amd64/arm64. Versi development:
-`0.1.0.dev3`. Spesifikasi produk tetap berada di [PRD.md](PRD.md).
+`0.1.0.dev4`. Spesifikasi produk tetap berada di [PRD.md](PRD.md).
 
 ## Status
 
@@ -15,7 +15,7 @@ serta kontrak API produksi masih menunggu uji end-to-end oleh pemilik akun.
 | `install` | Preflight, dry-run, copy executable, manifest, rollback, state owner; provisioning browser eksplisit |
 | `uninstall` | Validasi target/hash/manifest, konfirmasi, staging/recovery, keep-config |
 | `login` | Sesi valid dapat dipakai kembali; login headless, verifikasi identitas API, penyimpanan atomik |
-| `useragent` | Show/set/reset, UA auto dari sesi, edit TOML mempertahankan key/komentar |
+| `useragent` | Show/set/reset, UA auto Android/Chrome Stable untuk HTTP dan browser, edit TOML mempertahankan key/komentar |
 | `dashboard` | HTTP terbatas, profil wajib, endpoint pelengkap, presisi desimal, text/JSON |
 | `log` | Reverse tail, arsip, follow rotasi, JSON Lines, redaksi |
 | `doctor` | Pemeriksaan offline, permission, metadata SDK/driver, sesi, env/license; online/launch opt-in |

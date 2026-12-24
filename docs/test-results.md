@@ -141,3 +141,23 @@ Hasil lokal setelah upgrade `/usr/local/bin/vie` ke 0.1.0.dev3:
 Login Google dan kontrak API produksi belum dijalankan pada pengujian ini;
 pengguna melanjutkan uji akun melalui `vie login --no-browser-sandbox` di
 lingkungan UID virtual ini. Shortcut lokal `dist/vie-arm64` menunjuk artifact dev3.
+
+## Regresi pengenalan tahap login Google — 0.1.0.dev4
+
+Laporan uji pengguna menunjukkan halaman email Google dikenali sebagai consent.
+Pencocokan substring `consent` pada seluruh URL OAuth dihapus; query dan nested
+redirect tidak lagi menentukan tahap. Form identifier dan transisi setelah
+submit diprioritaskan, sementara form dinamis yang belum siap ditunggu dalam
+batas deadline. Consent memerlukan tombol Allow/Continue aktif dan teks yang
+stabil sebelum pertanyaan persetujuan ditampilkan.
+
+- Suite source lokal: 91 tes, 90 lulus, 1 skip pergantian UID pada kernel native.
+- Sepuluh regresi baru mencakup form terlambat, identifier bertipe teks, URL
+  consent, transisi submit, kesiapan tombol/teks, penolakan consent, serta timeout.
+- Tiga kasus utama dijalankan terhadap implementasi sebelum revisi dan semuanya
+  mendeteksi kegagalan; ketiganya lulus pada implementasi baru.
+- Pemeriksaan whitespace serta help/version source lulus.
+
+Pengujian ini memakai Page sintetis dan belum membuktikan login akun Google
+hingga callback/API. Build ARM64 dan upgrade lokal dilakukan sesudah commit
+melalui GitHub Actions; hasilnya dicatat setelah workflow selesai.

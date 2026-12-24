@@ -74,6 +74,16 @@ def trusted_auth_origin(url: str, host: str) -> bool:
         return False
 
 
+def google_consent_page(url: str, text: str) -> bool:
+    # OAuth query parameters (including nested continue URLs) describe the
+    # eventual request, not the page Google is currently displaying.
+    path = urlsplit(url).path.lower().rstrip("/")
+    if re.search(r"/(?:identifier|pwd|challenge|accountchooser)(?:/|$)", path):
+        return False
+    return (path in {"/signin/oauth/consent", "/o/oauth2/consent", "/o/oauth2/v2/consent"}
+            or any(value in text for value in ("wants access to", "wants to access", "ingin mengakses")))
+
+
 class CloakBrowserProvider:
     def __init__(self, paths: StatePaths, config: Config, env: Environment, terminal: Terminal):
         self.paths, self.config, self.env, self.terminal = paths, config, env, terminal
@@ -270,6 +280,7 @@ class CloakBrowserProvider:
             page.evaluate("localStorage.removeItem('auth_token'); localStorage.removeItem('auth_token_expired_at');")
         email_sent = password_sent = started = False
         consent_view = None
+        pending_consent_view = None
         bootstrap_waits = 0
         otp_count = 0
         otp_sent_at = 0.0
@@ -328,20 +339,24 @@ class CloakBrowserProvider:
                 raise AppError("authentication_rejected", "Google menolak akun/password; tidak ada retry kredensial otomatis.", ExitCode.AUTHENTICATION)
             if any(value in text for value in ("browser or app may not be secure", "verify you're not a robot", "use your passkey", "insert your security key")):
                 raise AppError("unsupported_verification", "Google meminta pemeriksaan yang tidak didukung headless CLI; login dihentikan.", ExitCode.VERIFICATION)
-            email_box = page.locator('input[type="email"]:visible').first
+            email_box = page.locator('input[type="email"]:visible, input[name="identifier"]:visible, input[autocomplete="username"]:visible').first
             password_box = page.locator('input[type="password"]:visible').first
             code_box = page.locator('input[autocomplete="one-time-code"]:visible, input[name="totpPin"]:visible, input[name="idvPin"]:visible').first
             if not code_box.count() and any(value in text for value in ("enter the code", "verification code", "authenticator", "masukkan kode")):
                 code_box = page.locator('input[type="tel"]:visible, input[inputmode="numeric"]:visible').first
+            email_visible, password_visible = bool(email_box.count()), bool(password_box.count())
+            consent = google_consent_page(page.url, text)
+            if not consent or email_visible or password_visible:
+                pending_consent_view = None
             handled = False
-            if email_box.count() and not email_sent:
+            if email_visible and not email_sent:
                 email = email or self.terminal.ask("Email Google: ")
                 if not email or "@" not in email:
                     raise AppError("email_required", "Email Google tidak valid.", ExitCode.USAGE)
                 email_box.fill(email)
                 page.locator("#identifierNext").click()
                 email_sent = handled = True
-            elif password_box.count() and not password_sent:
+            elif password_visible and not password_sent:
                 password = self.terminal.password_stdin() if password_stdin else self.terminal.ask("Password Google: ", secret=True)
                 if not password:
                     raise AppError("password_required", "Password tidak boleh kosong.", ExitCode.USAGE)
@@ -363,22 +378,30 @@ class CloakBrowserProvider:
                     otp_count += 1
                     otp_sent_at = time.monotonic()
                 handled = True
-            elif "consent" in page.url or "wants access to" in text or "wants to access" in text or "ingin mengakses" in text:
+            elif email_visible or password_visible:
+                handled = True  # pending navigation; never resubmit credentials
+            elif consent:
                 view = (urlsplit(page.url).path, text)
-                if view != consent_view:
+                button = page.get_by_role("button", name=re.compile(r"^(Allow|Continue|Izinkan|Lanjutkan)$", re.I)).last
+                if view == consent_view:
+                    handled = True
+                elif button.count() and button.is_enabled():
                     if len(text) > 12000:
                         raise AppError("consent_too_long", "Informasi consent terlalu panjang untuk ditinjau lengkap pada alur CLI ini.", ExitCode.VERIFICATION)
-                    self.terminal.say("Permintaan persetujuan Google untuk layanan yang sedang dibuka; tinjau akun dan akses yang diminta.")
-                    self.terminal.say(text)
-                    if not self.terminal.confirm("Setujui akses ini?", verification=True):
-                        raise AppError("consent_declined", "Persetujuan dibatalkan.", ExitCode.VERIFICATION)
-                    button = page.get_by_role("button", name=re.compile(r"^(Allow|Continue|Izinkan|Lanjutkan)$", re.I)).last
-                    if not button.count():
-                        raise AppError("consent_unknown", "Tombol persetujuan tidak dikenali.", ExitCode.VERIFICATION)
-                    consent_view = view
-                    button.click()
-                handled = True
-            elif "choose an account" in text or "accountchooser" in page.url:
+                    # Require the same view on consecutive polls so a partially
+                    # rendered consent page is not presented for approval.
+                    if pending_consent_view == view:
+                        self.terminal.say("Permintaan persetujuan Google untuk layanan yang sedang dibuka; tinjau akun dan akses yang diminta.")
+                        self.terminal.say(text)
+                        if not self.terminal.confirm("Setujui akses ini?", verification=True):
+                            raise AppError("consent_declined", "Persetujuan dibatalkan.", ExitCode.VERIFICATION)
+                        consent_view = view
+                        button.click()
+                    pending_consent_view = view
+                    handled = True
+                else:
+                    pending_consent_view = None
+            elif "choose an account" in text or "accountchooser" in urlsplit(page.url).path.lower():
                 email = email or self.terminal.ask("Email akun yang dipilih: ")
                 account = page.get_by_text(email, exact=True).first
                 if not account.count():
@@ -409,13 +432,15 @@ class CloakBrowserProvider:
                     raise AppError("verification_choice", "Pilihan metode tidak valid.", ExitCode.VERIFICATION)
                 options[int(selection) - 1][0].click()
                 handled = True
-            elif (email_sent and email_box.count()) or (password_sent and password_box.count()):
-                handled = True  # allow pending navigation, never resubmit credentials
             if handled:
                 unknown_since = None
             else:
                 unknown_since = unknown_since or time.monotonic()
-                if time.monotonic() - unknown_since > 5:
+                # DOMContentLoaded does not guarantee Google's dynamic form is
+                # visible. Poll briefly within the overall login deadline.
+                if time.monotonic() - unknown_since > 15:
+                    if consent:
+                        raise AppError("consent_unknown", "Tombol persetujuan belum tersedia atau tidak dikenali; persetujuan tidak diminta.", ExitCode.VERIFICATION)
                     raise AppError("unknown_challenge", "Halaman/verifikasi Google belum dikenali; tidak ada input spekulatif.", ExitCode.VERIFICATION)
             page.wait_for_timeout(1500)
         raise TimeoutError

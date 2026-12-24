@@ -7,12 +7,17 @@ import os
 from unittest.mock import Mock, patch
 
 from tests.support import IsolatedTest
-from vie.adapters.browser.provider import CloakBrowserProvider, sdk_failure
+from vie.adapters.browser.provider import CloakBrowserProvider, google_consent_page, sdk_failure
 from vie.adapters.storage.config import Config
 from vie.adapters.storage.environment import Environment
 from vie.core.errors import AppError, ExitCode
 from vie.presentation.prompts import Terminal
 from vie.core.useragents import DEFAULT_USER_AGENT
+
+
+IDENTIFIER_TEXT = ("Loading\nSign in with Google\nSign in\nto continue to Vie Faucet\n"
+                   "Email or phone\nForgot email?\nBefore using this app, you can review Vie Faucet's "
+                   "privacy policy and terms of service.\nNext\nCreate account")
 
 
 class Locator:
@@ -21,13 +26,13 @@ class Locator:
         self.first = self.last = self
 
     def count(self):
-        phase = self.page.phase
+        phase = self.page.phase.removesuffix("_pending")
         if self.selector == "body":
             return 1
         if self.selector == "google-control":
             return int(phase == "bootstrap")
-        if 'input[type="email"]' in self.selector:
-            return int(phase == "email")
+        if phase == "email" and any(field + ":visible" in self.selector for field in self.page.identifier_fields):
+            return 1
         if 'input[type="password"]' in self.selector:
             return int(phase == "password")
         if 'input[autocomplete="one-time-code"]' in self.selector:
@@ -35,6 +40,9 @@ class Locator:
         if self.selector in {"#identifierNext", "#passwordNext", "button"}:
             return 1
         return 0
+
+    def is_enabled(self):
+        return self.page.buttons_enabled
 
     def fill(self, value):
         self.page.inputs.append((self.page.phase, value))
@@ -48,7 +56,7 @@ class Locator:
     def inner_text(self, **kwargs):
         if self.page.phase == "phone":
             self.page.phone_observed = True
-        return {"email": "Sign in", "password": "Enter password", "consent": "Fixture service wants access to your profile",
+        return {"email": IDENTIFIER_TEXT, "loading": IDENTIFIER_TEXT, "password": "Enter password", "consent": "Fixture service wants access to your profile",
                 "phone": "Check your phone. Tap 42", "rejected": "Wrong password"}.get(self.page.phase, "An unknown verification method")
 
 
@@ -58,6 +66,10 @@ class FakePage:
         self.url = "about:blank"
         self.inputs = []
         self.phone_observed = False
+        self.identifier_fields = ('input[type="email"]',)
+        self.buttons_enabled = True
+        self.button_labels = {"email": ("Next",), "password": ("Next",), "otp": ("Next",),
+                              "consent": ("Allow",), "consent_second": ("Continue",)}
 
     def set_default_timeout(self, timeout):
         pass
@@ -73,7 +85,7 @@ class FakePage:
         if "localStorage" in script:
             return {"token": "synthetic-browser-token" if self.phase == "done" else None,
                     "expiry": "2030-01-01T00:00:00Z"}
-        return {"redirectUrl": "https://accounts.google.com/o/oauth2/v2/auth?fixture=1"}
+        return {"redirectUrl": "https://accounts.google.com/fixture?prompt=consent&continue=https%3A%2F%2Faccounts.google.com%2Fsignin%2Foauth%2Fconsent"}
 
     def locator(self, selector):
         return Locator(self, selector)
@@ -81,7 +93,10 @@ class FakePage:
     def get_by_role(self, role, **kwargs):
         if "google" in getattr(kwargs.get("name"), "pattern", "").lower():
             return Locator(self, "google-control" if getattr(self, "google_ui", False) else "no-google-control-in-this-fixture")
-        return Locator(self, "button")
+        pattern = kwargs.get("name")
+        labels = self.button_labels.get(self.phase.removesuffix("_pending"), ())
+        matched = role == "button" and any(pattern.search(label) for label in labels)
+        return Locator(self, "button" if matched else "unmatched-control")
 
     def wait_for_timeout(self, milliseconds):
         if self.phase == "phone" and self.phone_observed:
@@ -193,6 +208,17 @@ class BrowserTests(IsolatedTest):
     def provider(self):
         return CloakBrowserProvider(self.paths, Config(), Environment(self.paths, {"CLOAKBROWSER_LICENSE_KEY": "synthetic-license"}), self.terminal)
 
+    def login_with_clock(self, page, email="fixture@example.invalid", timeout=90):
+        clock = [1000.0]
+        wait = page.wait_for_timeout
+
+        def advance(milliseconds):
+            clock[0] += milliseconds / 1000
+            wait(milliseconds)
+
+        with patch.object(page, "wait_for_timeout", side_effect=advance), patch("vie.adapters.browser.provider.time.monotonic", side_effect=lambda: clock[0]):
+            return self.provider()._login_pages(page, timeout, email, False)
+
     def test_sdk_scope_keeps_user_interaction_visible_and_restores_environment(self):
         provider = self.provider()
         binary = self.elf()
@@ -251,6 +277,172 @@ class BrowserTests(IsolatedTest):
         self.terminal.answers = iter(["synthetic-password"])
         result = self.provider()._login_pages(page, 10, "fixture@example.invalid", False)
         self.assertEqual(result.access_token, "synthetic-browser-token")
+
+    def test_delayed_identifier_with_consent_query_prompts_for_email_first(self):
+        class LoadingPage(FakePage):
+            polls = 0
+
+            def goto(self, url, **kwargs):
+                super().goto(url, **kwargs)
+                if "accounts.google.com" in url:
+                    self.phase = "loading"
+
+            def wait_for_timeout(self, milliseconds):
+                if self.phase == "loading":
+                    self.polls += 1
+                    if self.polls >= 6:
+                        self.phase = "email"
+                super().wait_for_timeout(milliseconds)
+
+        page = LoadingPage()
+        self.terminal.answers = iter(["fixture@example.invalid", "synthetic-password"])
+        result = self.login_with_clock(page, email=None)
+        self.assertEqual(result.access_token, "synthetic-browser-token")
+        self.assertEqual(page.inputs, [("email", "fixture@example.invalid"), ("password", "synthetic-password")])
+        self.assertEqual(self.terminal.messages[0], "Email Google: ")
+        self.assertEqual(sum("Setujui akses ini?" in value for value in self.terminal.messages), 1)
+
+    def test_identifier_text_input_is_recognized_by_name_or_autocomplete(self):
+        for field in ('input[name="identifier"]', 'input[autocomplete="username"]'):
+            with self.subTest(field=field):
+                page = FakePage()
+                page.identifier_fields = (field,)
+                self.terminal.answers = iter(["synthetic-password"])
+                self.assertEqual(self.login_with_clock(page).access_token, "synthetic-browser-token")
+                self.assertEqual(page.inputs[0], ("email", "fixture@example.invalid"))
+
+    def test_pending_credential_navigation_does_not_trigger_consent_or_resubmit(self):
+        class PendingLocator(Locator):
+            def click(self):
+                if self.page.phase in {"email", "password"}:
+                    self.page.phase += "_pending"
+                    self.page.polls = 0
+                else:
+                    super().click()
+
+        class PendingPage(FakePage):
+            def locator(self, selector):
+                return PendingLocator(self, selector)
+
+            def wait_for_timeout(self, milliseconds):
+                if self.phase.endswith("_pending"):
+                    self.polls += 1
+                    if self.polls >= 3:
+                        self.phase = {"email_pending": "password", "password_pending": "consent"}[self.phase]
+                super().wait_for_timeout(milliseconds)
+
+        page = PendingPage()
+        self.terminal.answers = iter(["synthetic-password"])
+        self.login_with_clock(page)
+        self.assertEqual(page.inputs, [("email", "fixture@example.invalid"), ("password", "synthetic-password")])
+        self.assertEqual(sum("Setujui akses ini?" in value for value in self.terminal.messages), 1)
+
+    def test_consent_waits_for_recognized_enabled_button_before_prompt(self):
+        class LoadingConsentPage(FakePage):
+            polls = 0
+
+            def wait_for_timeout(self, milliseconds):
+                if self.phase == "consent":
+                    self.polls += 1
+                    if self.polls >= 3:
+                        self.button_labels["consent"] = ("Allow",)
+                        self.buttons_enabled = True
+                super().wait_for_timeout(milliseconds)
+
+        for missing in (True, False):
+            with self.subTest(missing=missing):
+                page = LoadingConsentPage()
+                page.button_labels["consent"] = ("Next",) if missing else ("Allow",)
+                page.buttons_enabled = missing
+                self.terminal.answers = iter(["synthetic-password"])
+                with patch.object(self.terminal, "confirm", side_effect=lambda *a, **kw: page.polls >= 3) as confirm:
+                    self.login_with_clock(page)
+                confirm.assert_called_once()
+
+    def test_consent_with_only_next_button_does_not_request_approval(self):
+        page = FakePage()
+        page.button_labels["consent"] = ("Next",)
+        self.terminal.answers = iter(["synthetic-password"])
+        with self.assertRaises(AppError) as error:
+            self.login_with_clock(page)
+        self.assertEqual(error.exception.code, "consent_unknown")
+        self.assertFalse(any("Setujui akses ini?" in value for value in self.terminal.messages))
+        self.assertEqual(page.phase, "consent")
+
+    def test_consent_text_must_stabilize_before_approval(self):
+        class RenderingLocator(Locator):
+            def inner_text(self, **kwargs):
+                if self.page.phase == "consent":
+                    scope = str(self.page.polls) if self.page.polls < 2 else "profile and email"
+                    return "Fixture service wants access to " + scope
+                return super().inner_text(**kwargs)
+
+        class RenderingPage(FakePage):
+            polls = 0
+
+            def locator(self, selector):
+                return RenderingLocator(self, selector)
+
+            def wait_for_timeout(self, milliseconds):
+                if self.phase == "consent":
+                    self.polls += 1
+                super().wait_for_timeout(milliseconds)
+
+        page = RenderingPage()
+        self.terminal.answers = iter(["synthetic-password"])
+        self.login_with_clock(page)
+        self.assertGreaterEqual(page.polls, 3)
+        self.assertIn("fixture service wants access to profile and email", self.terminal.messages)
+        self.assertFalse(any(value.endswith(("to 0", "to 1")) for value in self.terminal.messages))
+
+    def test_loading_form_remains_bounded_by_overall_login_deadline(self):
+        page = FakePage()
+        real_goto = page.goto
+
+        def goto(url, **kwargs):
+            real_goto(url, **kwargs)
+            if "accounts.google.com" in url:
+                page.phase = "loading"
+
+        page.goto = goto
+        with self.assertRaises(TimeoutError):
+            self.login_with_clock(page, timeout=10)
+        self.assertEqual(self.terminal.messages, [])
+        self.assertEqual(page.inputs, [])
+
+    def test_declined_consent_does_not_click_approval(self):
+        page = FakePage()
+        self.terminal.answers = iter(["synthetic-password"])
+        self.terminal.agreed = False
+        with self.assertRaises(AppError) as error:
+            self.login_with_clock(page)
+        self.assertEqual(error.exception.code, "consent_declined")
+        self.assertEqual(page.phase, "consent")
+
+    def test_unknown_page_with_consent_query_is_not_presented_for_approval(self):
+        page = FakePage()
+        real_goto = page.goto
+
+        def goto(url, **kwargs):
+            real_goto(url, **kwargs)
+            if "accounts.google.com" in url:
+                page.phase = "unknown"
+
+        page.goto = goto
+        with self.assertRaises(AppError) as error:
+            self.login_with_clock(page)
+        self.assertEqual(error.exception.code, "unknown_challenge")
+        self.assertEqual(self.terminal.messages, [])
+        self.assertEqual(page.inputs, [])
+
+    def test_consent_detection_uses_actual_path_or_permission_text(self):
+        for path in ("/v3/signin/identifier", "/v3/signin/challenge/pwd", "/AccountChooser", "/fixture"):
+            with self.subTest(path=path):
+                url = "https://accounts.google.com" + path + "?prompt=consent&continue=%2Fsignin%2Foauth%2Fconsent"
+                self.assertFalse(google_consent_page(url, IDENTIFIER_TEXT.lower()))
+        self.assertFalse(google_consent_page("https://accounts.google.com/v3/signin/identifier", "service wants access to your profile"))
+        self.assertTrue(google_consent_page("https://accounts.google.com/signin/oauth/consent?fixture=1", "review access"))
+        self.assertTrue(google_consent_page("https://accounts.google.com/fixture", "service wants access to your profile"))
 
     def test_each_new_consent_view_requires_user_confirmation(self):
         class ConsentLocator(Locator):
