@@ -52,9 +52,10 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.NUITKA_CACHE_DIR }}
-          key: nuitka-clang-arm64-${{ hashFiles('requirements/*.lock', 'tools/build.py') }}-${{ github.sha }}
+          key: nuitka-clang-arm64-${{ hashFiles('requirements/*.lock', 'tools/build.py', 'tools/nuitka-package.config.yml') }}-${{ github.sha }}
           restore-keys: |
-            nuitka-clang-arm64-${{ hashFiles('requirements/*.lock', 'tools/build.py') }}-
+            nuitka-clang-arm64-${{ hashFiles('requirements/*.lock', 'tools/build.py', 'tools/nuitka-package.config.yml') }}-
+            nuitka-clang-arm64-
       - name: Compile standalone first
         id: standalone
         run: python -B tools/build.py standalone

@@ -34,6 +34,7 @@ def compile_binary(mode):
         "--include-package=vie", "--include-package=cloakbrowser",
         "--include-package=playwright", "--include-package-data=cloakbrowser",
         "--include-package-data=certifi", "--playwright-include-browser=none",
+        f"--user-package-configuration-file={ROOT / 'tools' / 'nuitka-package.config.yml'}",
         "--assume-yes-for-downloads", "--lto=no", "--jobs=4", "--clang",
         f"--report={BUILD / ('report-' + mode + '.xml')}",
     ]
@@ -79,7 +80,7 @@ def collect_notices(target):
         with urllib.request.urlopen(url, timeout=60) as response:
             (target / filename).write_bytes(response.read())
     # System runtime libraries that the native compiler may place in the payload.
-    for name in ("libgcc-s1", "libstdc++6", "libc6", "zlib1g", "libssl3t64", "libffi8", "libbz2-1.0", "liblzma5", "libsqlite3-0", "libuuid1", "libexpat1"):
+    for name in ("libgcc-s1", "libatomic1", "libstdc++6", "libc6", "zlib1g", "libssl3t64", "libffi8", "libbz2-1.0", "liblzma5", "libsqlite3-0", "libuuid1", "libexpat1"):
         source = Path("/usr/share/doc") / name / "copyright"
         if source.is_file():
             shutil.copyfile(source, target / (name + "-copyright.txt"))

@@ -1,0 +1,5 @@
+# The ARM64 Playwright Node executable needs libatomic.so.1. Its wheel lives
+# outside Python's stdlib, so Nuitka otherwise discards this system dependency.
+- module-name: 'playwright'
+  import-hacks:
+    - package-system-dlls: 'yes'
