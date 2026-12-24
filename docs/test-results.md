@@ -97,3 +97,47 @@ unduhan run ini; `./vie` di root repo tetap merupakan launcher source Python.
 Hasil ini belum membuktikan login Google, download/launch browser vendor,
 kecocokan API Vie Faucet produksi, atau arsitektur amd64. Gunakan checklist
 [uji per fitur](testing.md) untuk uji akun/browser nyata.
+
+## Revisi UA, env, dan kompatibilitas UID — 0.1.0.dev3
+
+- [Run 51592662464](https://github.com/alpian9890/vfc/actions/runs/51592662464): **success**.
+- Commit artifact: `3d0d7533182d0b6a2c261e353b1c07c2fd39002a`.
+- Suite source: 81 tes, 80 lulus dan 1 skip yang memerlukan root; tes UID
+  privileged dijalankan terpisah sebagai root pada runner native dan lulus.
+- Standalone/onefile, driver SDK, self-install/uninstall dan Ubuntu minimal
+  tanpa Python/Node terpisah lulus.
+- Binary: 48.892.632 byte; SHA-256
+  `00c8f5757c14e28ebbf9e414ff867f4e02ea1b9d5cd4fc329caf1c56b1597279`.
+
+`auto` kini memakai satu UA Android 10/Chrome Stable 159.0.8154.112 untuk HTTP
+dan context browser, bukan fallback `vie/<versi>` atau UA sesi lama. Snapshot
+Stable umum diverifikasi pada 2026-12-24 lewat
+[Version History Google](https://versionhistory.googleapis.com/v1/chrome/platforms/android/channels/stable/versions/all/releases?filter=endtime%3Dnone&orderBy=version%20desc&pageSize=3);
+rollout awal terbatas 160 tidak dipilih sebagai default umum. Command read/reset
+tetap tanpa jaringan. Custom UA dipertahankan persis dan hanya diberikan ke
+request/context vie; executable dan konfigurasi global CloakBrowser tidak diubah.
+
+Resolver browser disatukan untuk env/doctor/launch/installer. Cache vendor
+terdeteksi tanpa SDK atau download. Installer mengisi path pada env privat yang
+belum memiliki override, dengan lock/atomic write, tanpa menimpa license/key lain.
+
+Pada pengujian lokal, kernel melaporkan UID non-root meski runtime terlihat UID
+0. Guard aplikasi sudah membedakan keduanya. Uji nyata kemudian membuktikan
+Chromium sendiri tetap melihat UID virtual 0 dan menolak sandbox. Opsi eksplisit
+`--no-browser-sandbox` ditambahkan per launch; default tetap aktif, dan guard
+filesystem/install/uninstall dipertahankan.
+
+Hasil lokal setelah upgrade `/usr/local/bin/vie` ke 0.1.0.dev3:
+
+- Checksum artifact dan manifest terpasang cocok.
+- Config, session, dan nilai env yang sudah ada dipertahankan; path browser terisi.
+- `vie useragent` menampilkan HTTP UA dan Browser UA custom yang identik.
+- `vie env` menampilkan kedua key path browser terisi, sumber file, nilai masked.
+- `vie doctor --launch-browser --no-browser-sandbox --json`: exit **0**, launch
+  headless **OK**, UA aktual `navigator.userAgent` identik dengan HTTP UA.
+- Probe hanya membuka `about:blank` dengan profil sementara, kemudian menutupnya.
+  Mode tanpa sandbox ditandai WARN dan tidak disimpan sebagai default global.
+
+Login Google dan kontrak API produksi belum dijalankan pada pengujian ini;
+pengguna melanjutkan uji akun melalui `vie login --no-browser-sandbox` di
+lingkungan UID virtual ini. Shortcut lokal `dist/vie-arm64` menunjuk artifact dev3.
