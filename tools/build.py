@@ -34,7 +34,7 @@ def compile_binary(mode):
         "--include-package=vie", "--include-package=cloakbrowser",
         "--include-package=playwright", "--include-package-data=cloakbrowser",
         "--include-package-data=certifi", "--playwright-include-browser=none",
-        "--assume-yes-for-downloads", "--lto=no", "--jobs=4",
+        "--assume-yes-for-downloads", "--lto=no", "--jobs=4", "--clang",
         f"--report={BUILD / ('report-' + mode + '.xml')}",
     ]
     for name in ("tomlkit", "cloakbrowser", "playwright", "httpx", "cryptography"):
@@ -104,7 +104,7 @@ def package():
         "built_at": datetime.now(timezone.utc).isoformat(),
         "os": platform.platform(), "architecture": platform.machine(),
         "python": platform.python_version(), "nuitka": metadata.version("Nuitka"),
-        "compiler": subprocess.check_output(["gcc", "--version"], text=True).splitlines()[0],
+        "compiler": subprocess.check_output(["clang", "--version"], text=True).splitlines()[0],
         "dependencies": dependencies,
         "requirement_hashes": {str(p.relative_to(ROOT)): checksum(p) for p in sorted((ROOT / "requirements").glob("*.lock"))},
         "binary_size": binary.stat().st_size, "binary_sha256": checksum(binary),

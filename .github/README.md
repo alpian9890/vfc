@@ -7,7 +7,9 @@ workflow hanya `contents: read`; PAT pengguna tidak disimpan pada workflow.
 Pipeline menjalankan suite source, tes owner native privileged, build standalone
 dan uji driver, lalu onefile dan self-install/uninstall. Container Ubuntu 24.04
 minimal tanpa Python/Node terpisah menjalankan driver lokal dengan jaringan
-dinonaktifkan. SDK tidak mengunduh atau membuka browser saat tes ini.
+dinonaktifkan. SDK tidak mengunduh atau membuka browser saat tes ini. Backend C
+memakai Clang; cache kompilasi disimpan lintas run, termasuk jika smoke test
+gagal setelah kompilasi berhasil.
 
 Artifact memakai tar agar permission executable terjaga. Isinya satu binary,
 SHA-256, build-info dengan commit/run/versi dependency, dan notices dependency.

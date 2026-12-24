@@ -4,6 +4,7 @@ from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
 import hashlib
 import importlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,19 @@ from vie.core.deadlines import deadline
 from vie.core.errors import AppError, ExitCode
 from vie.core.models import Session, UserIdentity
 from vie.presentation.prompts import Terminal
+
+
+def driver_binary() -> Path:
+    # Distribution metadata can be synthetic under Nuitka. Resolve package
+    # resources from its module spec, as Playwright resolves its own driver.
+    # Looking up this top-level spec does not import or start the SDK.
+    if globals().get("__compiled__") is not None:
+        # Package files share the extraction root in standalone/onefile mode.
+        return Path(__file__).resolve().parents[3] / "playwright" / "driver" / "node"
+    spec = importlib.util.find_spec("playwright")
+    if spec is None or not spec.origin:
+        raise file_error("Lokasi package Playwright tidak tersedia.")
+    return Path(spec.origin).parent / "driver" / "node"
 
 
 def validate_elf(path: Path, *, allowed_owner: int | None = None) -> str:

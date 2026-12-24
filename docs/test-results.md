@@ -56,3 +56,9 @@ ARM64, lock runtime/build dan pemeriksaan binary/SDK pada Ubuntu minimal.
 Suite source terbaru: 65 tes, 64 lulus, 1 skip UID native pada mesin lokal.
 Build dan uji runtime asli dijalankan di Actions; status run dan identitas
 artifact tersedia pada build-info. Hasil login produksi tetap pending.
+
+Run awal `51539290278` berhasil mengompilasi standalone, tetapi smoke test
+menemukan WARN palsu pada path driver: metadata distribution pada Nuitka tidak
+dapat dipakai untuk menemukan executable Node. Resolusi driver diperbaiki agar
+mengikuti lokasi payload, tanpa mengubah pemeriksaan ELF/permission. Transport
+SDK pada run tersebut sudah berhasil dijalankan; onefile belum diuji pada run itu.

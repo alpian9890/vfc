@@ -196,9 +196,8 @@ def doctor(request: CommandRequest, runtime: Runtime) -> CommandResult:
         except metadata.PackageNotFoundError:
             report(package, "core" if package == "tomlkit" else "login", "WARN", "Dependency belum terpasang.", "Pasang requirements/source.txt atau requirements/browser.txt sesuai kebutuhan.")
     try:
-        driver = Path(metadata.distribution("playwright").locate_file("playwright/driver/node"))
-        from vie.adapters.browser.provider import validate_elf
-        validate_elf(driver)
+        from vie.adapters.browser.provider import driver_binary, validate_elf
+        validate_elf(driver_binary())
         report("driver", "login", "OK", "Executable driver lokal tersedia; eksekusi not_checked.")
     except (metadata.PackageNotFoundError, AppError, OSError):
         report("driver", "login", "WARN", "Driver SDK belum lengkap atau arsitektur/permission tidak cocok.", "Pasang ulang dependency browser yang sesuai arsitektur.")
