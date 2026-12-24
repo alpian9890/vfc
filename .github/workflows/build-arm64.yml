@@ -23,7 +23,6 @@ jobs:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       CLOAKBROWSER_AUTO_UPDATE: 'false'
       PIP_DISABLE_PIP_VERSION_CHECK: '1'
-      NUITKA_CACHE_DIR: ${{ runner.temp }}/nuitka-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,6 +33,7 @@ jobs:
           architecture: arm64
       - name: Install native tools (CI only)
         run: |
+          echo "NUITKA_CACHE_DIR=$RUNNER_TEMP/nuitka-cache" >> "$GITHUB_ENV"
           sudo apt-get update -qq
           sudo apt-get install --no-install-recommends -y clang patchelf ccache
       - name: Install pinned dependencies
