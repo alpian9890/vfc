@@ -12,6 +12,7 @@ from vie.cli import main
 from vie.core.errors import AppError, ExitCode
 from vie.core.models import CommandName, CommandRequest
 from vie.services.commands import dispatch
+from vie.core.useragents import DEFAULT_USER_AGENT
 
 
 class FeatureTests(IsolatedTest):
@@ -26,8 +27,24 @@ class FeatureTests(IsolatedTest):
         status, output, _ = self.cli("useragent", "--json")
         self.assertEqual(status, 0)
         self.assertEqual(json.loads(output)["data"]["effective"], "Fixture/2.0")
+        self.assertEqual(json.loads(output)["data"]["browser_user_agent"], "Fixture/2.0")
         self.assertEqual(self.cli("useragent", "reset")[0], 0)
         self.assertEqual(self.runtime.configs.load().user_agent, "auto")
+
+    def test_default_ua_is_shared_without_session_or_state(self):
+        status, output, _ = self.cli("useragent", "--json")
+        data = json.loads(output)["data"]
+        self.assertEqual(status, 0)
+        self.assertEqual(data["source"], "default")
+        self.assertEqual(data["effective"], DEFAULT_USER_AGENT)
+        self.assertEqual(data["browser_user_agent"], DEFAULT_USER_AGENT)
+        self.assertIn("Android 10", DEFAULT_USER_AGENT)
+        self.assertFalse(self.paths.root.exists())
+        self.initialize()
+        self.runtime.sessions.save(SESSION)
+        data = json.loads(self.cli("useragent", "--json")[1])["data"]
+        self.assertEqual(data["effective"], DEFAULT_USER_AGENT)
+        self.assertNotEqual(data["effective"], SESSION.user_agent)
 
     def test_env_is_masked_and_does_not_create_state(self):
         self.runtime.shell = {"CLOAKBROWSER_LICENSE_KEY": "synthetic-shell-key"}

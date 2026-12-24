@@ -37,13 +37,13 @@ class Runtime:
     def environment(self):
         return Environment(self.paths, self.shell)
 
-    def api(self):
+    def api(self, config=None):
         from vie.adapters.api.client import VieApiClient
-        return (self.api_factory or VieApiClient)(self.configs.load())
+        return (self.api_factory or VieApiClient)(config if config is not None else self.configs.load())
 
-    def browser(self):
+    def browser(self, config=None):
         from vie.adapters.browser.provider import CloakBrowserProvider
-        return (self.browser_factory or CloakBrowserProvider)(self.paths, self.configs.load(), self.environment(), self.terminal)
+        return (self.browser_factory or CloakBrowserProvider)(self.paths, config if config is not None else self.configs.load(), self.environment(), self.terminal)
 
     def log(self, component: str, message: str, *, level: str = "INFO", debug: bool = False):
         from vie.observability.logs import SafeLogger

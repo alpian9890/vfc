@@ -1,7 +1,7 @@
 # viefaucet-cli
 
 Implementasi source `vie` untuk Ubuntu 24.04 amd64/arm64. Versi development:
-`0.1.0.dev1`. Spesifikasi produk tetap berada di [PRD.md](PRD.md).
+`0.1.0.dev2`. Spesifikasi produk tetap berada di [PRD.md](PRD.md).
 
 ## Status
 

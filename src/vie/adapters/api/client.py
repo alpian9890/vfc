@@ -13,7 +13,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
-from vie import __version__
+from vie.core.useragents import effective_user_agent
 from vie.adapters.storage.config import Config, validate_ua
 from vie.adapters.storage.session import validate_token
 from vie.core.errors import AppError, ExitCode
@@ -102,7 +102,7 @@ class VieApiClient:
     def _get(self, path: str, session: Session | None = None) -> dict:
         if not path.startswith("/api/") or any(c in path for c in ("\r", "\n", "#", "?")):
             raise ValueError("Only fixed API paths are allowed")
-        headers = {"Accept": "application/json", "User-Agent": self.config.user_agent if self.config.user_agent != "auto" else (session.user_agent if session and session.user_agent else f"vie/{__version__}"),
+        headers = {"Accept": "application/json", "User-Agent": effective_user_agent(self.config.user_agent),
                    "vie-version": "1.1.0", "tz": self.config.timezone or local_timezone(), "Accept-Encoding": "identity"}
         validate_ua(headers["User-Agent"])
         if session:

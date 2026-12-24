@@ -16,6 +16,7 @@ import uuid
 from vie import __version__
 from vie.adapters.browser.provider import validate_elf
 from vie.adapters.storage.config import ConfigStore
+from vie.adapters.storage.environment import Environment
 from vie.adapters.storage.files import atomic_write, check_dir, file_error, file_lock, read_bytes, owner_permissions
 from vie.adapters.storage.paths import StatePaths
 from vie.core.errors import AppError, ExitCode
@@ -222,13 +223,7 @@ class Installation:
                     raise file_error("Instalasi berubah sebelum inisialisasi state.")
                 ConfigStore(self.paths).initialize()
                 if not no_env:
-                    user = self.paths.user
-                    if not self.paths.env.exists() and not self.paths.env.is_symlink():
-                        key = (shell or {}).get("CLOAKBROWSER_LICENSE_KEY", "")
-                        if any(c in key for c in ("\r", "\n", '"')):
-                            raise file_error("License env tidak dapat disimpan dalam format yang didukung.")
-                        content = f'CLOAKBROWSER_LICENSE_KEY="{key}"\n' if "CLOAKBROWSER_LICENSE_KEY" in (shell or {}) else "# Environment privat vie; nilai shell menang.\n"
-                        atomic_write(self.paths.env, content.encode(), user.uid, user.gid)
+                    Environment(self.paths, shell or {}).initialize()
         except (AppError, OSError):
             raise AppError("state_setup_failed", f"Tahap publikasi program selesai, tetapi inisialisasi state gagal/instalasi berubah. Periksa {target}, ownership/config, lalu ulangi; sesi lama dipertahankan.", ExitCode.IO) from None
         return {**plan, "version": version, "sha256": checksum, "candidate_verification": "OK"}

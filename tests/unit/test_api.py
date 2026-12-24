@@ -8,6 +8,7 @@ from vie.adapters.api.client import VieApiClient, SameOriginRedirect
 from vie.adapters.storage.config import Config
 from vie.core.errors import AppError, ExitCode
 from vie.core.deadlines import OperationTimeout, deadline
+from vie.core.useragents import DEFAULT_USER_AGENT
 import time
 
 
@@ -41,7 +42,14 @@ class ApiTests(IsolatedTest):
         self.assertEqual(len(warnings), 1)
         self.assertNotIn("must-not-appear", str(data))
         self.assertEqual(transport.requests[0].get_header("Authorization"), "Bearer " + SESSION.access_token)
-        self.assertEqual(transport.requests[0].get_header("User-agent"), SESSION.user_agent)
+        self.assertEqual(transport.requests[0].get_header("User-agent"), DEFAULT_USER_AGENT)
+
+    def test_custom_ua_overrides_legacy_session_for_http(self):
+        custom = "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) Chrome/158.0.8127.36.1 Mobile"
+        transport = ScriptedOpener({"/api/user/me": [{"id": "fixture", "email": "fixture@example.invalid"}]})
+        client = VieApiClient(Config(user_agent=custom), opener=transport)
+        client.verify_session(SESSION)
+        self.assertEqual(transport.requests[0].get_header("User-agent"), custom)
 
     def test_401_is_not_retried(self):
         client, transport = self.client({"/api/user/me": [http_error(401)]})

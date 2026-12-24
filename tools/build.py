@@ -96,6 +96,7 @@ def collect_notices(target):
 
 def package():
     from vie import __version__
+    from vie.core.useragents import DEFAULT_USER_AGENT, CHROME_ANDROID_STABLE, CHROME_STABLE_CHECKED_AT
 
     DIST.mkdir(exist_ok=True)
     payload = DIST / "vie-linux-arm64"
@@ -116,6 +117,8 @@ def package():
         "dependencies": dependencies,
         "requirement_hashes": {str(p.relative_to(ROOT)): checksum(p) for p in sorted((ROOT / "requirements").glob("*.lock"))},
         "binary_size": binary.stat().st_size, "binary_sha256": checksum(binary),
+        "default_user_agent": DEFAULT_USER_AGENT, "chrome_android_stable": CHROME_ANDROID_STABLE,
+        "chrome_stable_checked_at": CHROME_STABLE_CHECKED_AT,
         "smoke_tests": ["standalone", "onefile", "minimal_ubuntu_without_python_node", "local_sdk_driver", "self_install_uninstall"],
         "browser_bundled": False, "production_login_tested": False,
     }

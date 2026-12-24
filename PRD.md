@@ -355,10 +355,12 @@ diagnostic_max_age_days = 7
 
 ### 4.4 UA dan header HTTP
 
-- `auto` memakai UA browser aktual yang tercatat saat login terakhir. Sebelum
-  login tersedia, HTTP memakai identitas netral `vie/<versi>`; command show tidak
-  membuka browser untuk mencari UA.
-- UA Android hardcoded pada v0.7 tidak lagi menjadi default untuk browser Linux.
+- `auto` memakai snapshot UA Android 10+ dengan Chrome Stable umum terbaru
+  saat rilis vie, sama untuk HTTP dan context browser. Sesi lama tidak mengganti
+  default. Command show/reset tidak membuka browser atau mengakses jaringan.
+- Snapshot versi Chrome dan tanggal verifikasi dicatat di source/build-info.
+  Default ini mengikuti revisi pengguna setelah v0.8 dan mengganti fallback
+  `vie/<versi>`; nilai custom tetap dipertahankan persis setelah validasi.
 - UA custom divalidasi: tidak kosong, tanpa karakter kontrol, panjang < 1024.
   Browser adapter hanya memakai opsi UA publik yang didukung SDK.
 - Menyamakan string UA bukan jaminan kesamaan fingerprint, TLS, Client Hints,
@@ -504,9 +506,13 @@ vie useragent set "<UA>"
 vie useragent reset
 ```
 
-Show menampilkan kebijakan (`auto`/custom), UA HTTP efektif, sumbernya, dan status
-metadata browser jika tersedia. Tanpa sesi/browser, hasil dapat berstatus unknown
-atau fallback; show tidak melakukan jaringan, download, atau launch.
+Show menampilkan kebijakan (`auto`/custom), UA HTTP efektif, sumbernya, dan UA
+efektif yang diteruskan ke context browser vie. Keduanya memakai satu resolver;
+tidak menjadi unknown hanya karena belum login. `auto` memakai UA Android 10+
+dengan snapshot Chrome Stable umum terbaru saat rilis vie. Versi/sumber snapshot
+dicatat dalam source/build-info; tidak ada lookup jaringan saat show/reset.
+UA sesi lama tidak mengganti default. Override hanya diteruskan ke context vie,
+tanpa mengubah executable atau konfigurasi global CloakBrowser.
 Set/reset hanya mengubah key `user_agent`. Reset berarti kembali ke `auto`.
 Perubahan UA tidak otomatis menghapus sesi; bila server menolak sesi, tampilkan
 instruksi login ulang. Tidak ada janji bahwa override menyamakan seluruh atribut
@@ -619,9 +625,13 @@ semuanya merupakan setting yang didukung `vie`.
 
 - Semua nilai dimask. Secret terisi ditampilkan `***`; nilai kosong ditandai
   empty/unset secara berbeda agar precedence dapat didiagnosis.
-- Sumber: `shell`, `file`, `vendor_store`, atau `unset`.
+- Sumber: `shell`, `file`, `vendor_store`, `config`, `metadata`, `cache`, atau `unset`.
 - Env proses menang atas file untuk key yang sama. Nilai kosong yang secara
   eksplisit diset tetap menang dan dilaporkan tidak siap; tidak silent fallback.
+- Path browser memakai resolver yang sama dengan doctor/login: override argumen,
+  shell, file env, config, metadata, lalu cache `~/.cloakbrowser/chromium-*/chrome`.
+  `install` menambahkan path yang ditemukan ke env privat vie jika belum ada
+  override path; komentar, key lain, license tersimpan dan permission dipertahankan.
 - License file vendor ditampilkan sebagai sumber fallback license, bukan
   dimasukkan ke environment global untuk semua command.
 - JSON memuat key, status set/empty, source, masked, dan status permission file.
@@ -685,8 +695,9 @@ sebagai key salah.
 
 ### 6.1 Resolusi browser dan license
 
-Urutan browser: `--browser-binary` -> `VIE_CLOAKBROWSER_BINARY` efektif ->
-`CLOAKBROWSER_BINARY_PATH` efektif -> `[browser].binary` -> cache/resolver SDK.
+Urutan browser: `--browser-binary` -> path dari shell -> path dari file env ->
+`[browser].binary` -> metadata vie -> cache vendor. Dalam satu lapisan env,
+`VIE_CLOAKBROWSER_BINARY` diprioritaskan terhadap `CLOAKBROWSER_BINARY_PATH`.
 Env efektif memakai aturan §5.7. Override harus path absolut regular executable
 dengan arsitektur benar. Versi dipilih deterministik melalui SDK/metadata,
 bukan mengurutkan nama direktori versi secara leksikografis.

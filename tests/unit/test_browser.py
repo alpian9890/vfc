@@ -12,6 +12,7 @@ from vie.adapters.storage.config import Config
 from vie.adapters.storage.environment import Environment
 from vie.core.errors import AppError, ExitCode
 from vie.presentation.prompts import Terminal
+from vie.core.useragents import DEFAULT_USER_AGENT
 
 
 class Locator:
@@ -88,6 +89,29 @@ class FakePage:
 
 
 class BrowserTests(IsolatedTest):
+    def test_emulated_root_uses_kernel_identity_and_still_checks_home(self):
+        provider = self.provider()
+        with patch("vie.adapters.browser.provider.os.geteuid", return_value=0), patch("vie.adapters.browser.provider.kernel_identity", return_value=(10217, 10217, 0)), patch("vie.adapters.browser.provider.Path.home", return_value=self.paths.user.home):
+            provider._ordinary_user()
+        for identity in ((0, 0, 0), (10217, 10217, 1), None):
+            with self.subTest(identity=identity), patch("vie.adapters.browser.provider.os.geteuid", return_value=0), patch("vie.adapters.browser.provider.kernel_identity", return_value=identity):
+                with self.assertRaises(AppError):
+                    provider._ordinary_user()
+
+    def test_application_ua_is_passed_only_to_each_context(self):
+        for policy, expected in (("auto", DEFAULT_USER_AGENT), ("Fixture-Android/4", "Fixture-Android/4")):
+            with self.subTest(policy=policy):
+                provider = self.provider()
+                provider.config = replace(provider.config, user_agent=policy)
+                sdk = Mock()
+                binary = self.elf()
+                before = binary.read_bytes()
+                with patch.object(provider, "_ordinary_user"), patch.object(provider, "local_binary", return_value=binary), patch.object(provider, "sdk", return_value=sdk):
+                    with provider.context():
+                        self.assertEqual(sdk.launch_persistent_context.call_args.kwargs["user_agent"], expected)
+                self.assertEqual(binary.read_bytes(), before)
+                self.assertNotIn("user_agent", provider.env.shell)
+
     def test_driver_probe_starts_and_closes_transport_without_browser(self):
         provider = self.provider()
         api = Mock()

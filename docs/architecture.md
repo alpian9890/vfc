@@ -1,6 +1,6 @@
 # Arsitektur implementasi source
 
-Status: `0.1.0.dev1` untuk uji manual. Packaging/driver binary C1 ARM64 sudah
+Status: `0.1.0.dev2` untuk uji manual. Packaging/driver binary C1 ARM64 sudah
 lulus CI; autentikasi produksi C2 masih menunggu uji pemilik akun. Workflow
 testing ARM64 berjalan di GitHub Actions; publikasi release dan amd64 menyusul.
 
@@ -60,6 +60,13 @@ backend sudah terbukti; response yang tidak dikenali menghasilkan error 17.
   `--launch-browser`; doctor default tetap tidak menjalankan driver.
 - Integrasi memakai headless dengan sandbox, tanpa humanization atau penambahan
   patch fingerprint aplikasi. Kebijakan penyedia autentikasi tetap berlaku.
+- `core.useragents` menetapkan satu UA efektif untuk HTTP dan context browser.
+  `auto` memakai snapshot Android/Chrome Stable, terpisah dari metadata sesi lama.
+- `adapters.browser.binaries` menjadi resolver bersama env/installer/doctor/login;
+  pendeteksian cache tidak mengimpor SDK. Installer hanya mengisi env privat yang
+  belum memiliki override path dan mempertahankan license/komentar/key lainnya.
+- Guard browser membaca UID/capability kernel sehingga UID 0 yang diemulasi tidak
+  dianggap root kernel. Guard filesystem dan perpindahan owner tidak dilonggarkan.
 
 ## Login
 

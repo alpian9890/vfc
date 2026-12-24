@@ -8,11 +8,8 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import platform
 import re
 import shutil
-import stat
-import struct
 import subprocess
 import sys
 import tempfile
@@ -20,13 +17,15 @@ import time
 from urllib.parse import urlsplit
 
 from vie.adapters.storage.config import Config
+from vie.adapters.browser.binaries import validate_elf
 from vie.adapters.storage.environment import Environment
-from vie.adapters.storage.files import atomic_write, check_dir, ensure_dir, file_error, file_lock, read_bytes
+from vie.adapters.storage.files import atomic_write, ensure_dir, file_error, file_lock, kernel_identity
 from vie.adapters.storage.paths import StatePaths
 from vie.adapters.storage.session import parse_expiry, validate_token
 from vie.core.deadlines import deadline
 from vie.core.errors import AppError, ExitCode
 from vie.core.models import Session, UserIdentity
+from vie.core.useragents import effective_user_agent
 from vie.presentation.prompts import Terminal
 
 
@@ -41,27 +40,6 @@ def driver_binary() -> Path:
     if spec is None or not spec.origin:
         raise file_error("Lokasi package Playwright tidak tersedia.")
     return Path(spec.origin).parent / "driver" / "node"
-
-
-def validate_elf(path: Path, *, allowed_owner: int | None = None) -> str:
-    try:
-        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(descriptor, "rb") as handle:
-            info = os.fstat(handle.fileno())
-            header = handle.read(64)
-        if not stat.S_ISREG(info.st_mode) or not info.st_mode & 0o111:
-            raise ValueError
-        if len(header) < 64 or header[:6] != b"\x7fELF\x02\x01":
-            raise ValueError
-        machine = struct.unpack_from("<H", header, 18)[0]
-        expected = {"x86_64": 62, "amd64": 62, "aarch64": 183, "arm64": 183}.get(platform.machine().lower())
-        if machine != expected or expected is None:
-            raise ValueError
-        if info.st_mode & 0o022 or info.st_uid not in {0, os.getuid(), allowed_owner}:
-            raise ValueError
-    except (OSError, ValueError):
-        raise file_error(f"Binary harus ELF executable milik user/root, tanpa group/world write, dan cocok arsitektur host: {path}") from None
-    return "amd64" if machine == 62 else "arm64"
 
 
 @contextmanager
@@ -99,44 +77,8 @@ class CloakBrowserProvider:
         self.paths, self.config, self.env, self.terminal = paths, config, env, terminal
 
     def local_binary(self, override: str | Path | None = None) -> Path | None:
-        selected = override
-        for key in ("VIE_CLOAKBROWSER_BINARY", "CLOAKBROWSER_BINARY_PATH"):
-            if selected is None:
-                value = self.env.get(key).value
-                if value is not None:
-                    if not value:
-                        raise file_error(f"{key} diset kosong; perbaiki atau unset.")
-                    selected = value
-        if selected is None and self.config.browser_binary:
-            selected = self.config.browser_binary
-        if selected is None and self.paths.check():
-            raw = read_bytes(self.paths.root / "browser.json", self.paths.user.uid)
-            if raw:
-                try:
-                    data = json.loads(raw)
-                    if data["schema_version"] != 1 or not isinstance(data["path"], str):
-                        raise ValueError
-                    selected = data["path"]
-                except (ValueError, TypeError, KeyError):
-                    raise file_error("Metadata browser.json tidak valid.") from None
-        if selected is not None:
-            path = Path(selected)
-            if not path.is_absolute():
-                raise file_error("Path browser harus absolut.")
-            validate_elf(path)
-            return path
-        cache = self.paths.user.home / ".cloakbrowser"
-        if not check_dir(cache, self.paths.user.uid, private=False):
-            return None
-        candidates = []
-        for directory in cache.glob("chromium-*"):
-            if not check_dir(directory, self.paths.user.uid, private=False):
-                continue
-            candidate = directory / "chrome"
-            if candidate.exists():
-                validate_elf(candidate)
-                candidates.append(candidate)
-        return max(candidates, key=lambda p: tuple(int(n) for n in re.findall(r"\d+", p.parent.name)), default=None)
+        found = self.env.browser_location(config=self.config, override=override)
+        return found.path if found is not None else None
 
     def key(self) -> str:
         value = self.env.get("CLOAKBROWSER_LICENSE_KEY").value
@@ -200,8 +142,10 @@ class CloakBrowserProvider:
         return {"browser": str(binary), "download": "explicit", "status": "ready"}
 
     def _ordinary_user(self) -> None:
-        if os.geteuid() == 0:
-            raise file_error("Jalankan provisioning/login/browser check sebagai user biasa. Gunakan sudo hanya untuk memasang program.")
+        identity = kernel_identity()
+        privileged = (identity[0] == 0 or identity[2] != 0) if identity is not None else os.geteuid() == 0
+        if privileged:
+            raise file_error("Browser dengan sandbox memerlukan proses tanpa hak root/capability kernel. Jalankan browser sebagai user biasa; UID emulasi non-root didukung.")
         if Path.home() != self.paths.user.home:
             raise file_error("HOME proses tidak cocok dengan database user; perbaiki environment sebelum memakai SDK.")
 
@@ -229,7 +173,7 @@ class CloakBrowserProvider:
                         with deadline(self.config.launch_timeout), quiet_sdk():
                             context = sdk.launch_persistent_context(
                                 str(selected), headless=True, license_key=key,
-                                user_agent=None if self.config.user_agent == "auto" else self.config.user_agent,
+                                user_agent=effective_user_agent(self.config.user_agent),
                                 timeout=self.config.launch_timeout * 1000,
                                 chromium_sandbox=True, stealth_args=False, humanize=False,
                                 locale="en-US", timezone=self.config.timezone or "UTC",

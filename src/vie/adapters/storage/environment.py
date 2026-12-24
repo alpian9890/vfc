@@ -4,8 +4,9 @@ from dataclasses import dataclass, field
 import re
 from typing import Mapping
 
-from vie.adapters.storage.files import file_error, read_bytes
+from vie.adapters.storage.files import atomic_write, file_error, file_lock, read_bytes
 from vie.adapters.storage.paths import StatePaths
+from vie.core.errors import AppError
 
 
 PRIMARY_KEYS = ("CLOAKBROWSER_LICENSE_KEY", "CLOAKBROWSER_BINARY_PATH", "VIE_CLOAKBROWSER_BINARY", "VIE_LOG_LEVEL")
@@ -57,11 +58,33 @@ class Environment:
                 except UnicodeDecodeError:
                     raise file_error("File env harus UTF-8.") from None
 
-    def get(self, key: str) -> EffectiveValue:
+    def explicit(self, key: str) -> EffectiveValue:
         if key in self.shell:
             return EffectiveValue(self.shell[key], "shell")
         if key in self.values:
             return EffectiveValue(self.values[key], "file")
+        return EffectiveValue(None)
+
+    def browser_location(self, *, config=None, override=None):
+        from vie.adapters.browser.binaries import BINARY_KEYS, resolve_browser
+        from vie.adapters.storage.config import ConfigStore
+        variables = {key: (self.explicit(key).value, self.explicit(key).source) for key in BINARY_KEYS}
+        config = config if config is not None else ConfigStore(self.paths).load()
+        return resolve_browser(self.paths, variables, configured=config.browser_binary, override=override)
+
+    def get(self, key: str) -> EffectiveValue:
+        value = self.explicit(key)
+        if value.source != "unset":
+            return value
+        if key in {"VIE_CLOAKBROWSER_BINARY", "CLOAKBROWSER_BINARY_PATH"}:
+            try:
+                found = self.browser_location()
+            except AppError:
+                # env remains useful for inspecting an invalid explicit setting;
+                # doctor and actual browser operations report validation errors.
+                found = None
+            if found is not None:
+                return EffectiveValue(str(found.path), found.source)
         if key == "CLOAKBROWSER_LICENSE_KEY":
             cache = self.paths.user.home / ".cloakbrowser"
             # Do not require vendor directory mode 0700, but do require ownership/no symlink.
@@ -74,6 +97,34 @@ class Environment:
                     except UnicodeDecodeError:
                         raise file_error("License store vendor bukan UTF-8.") from None
         return EffectiveValue(None)
+
+    def initialize(self) -> None:
+        """Set up vie's private env; preserve existing secrets and user overrides."""
+        from vie.adapters.browser.binaries import BINARY_KEYS
+        user = self.paths.user
+        self.paths.ensure()
+        with file_lock(self.paths.locks / "env.lock", user.uid, user.gid):
+            current = Environment(self.paths, self.shell)
+            raw = read_bytes(self.paths.env, user.uid)
+            if raw is None:
+                key = self.shell.get("CLOAKBROWSER_LICENSE_KEY")
+                if key is not None and any(ord(c) < 32 or c == '"' for c in key):
+                    raise file_error("License env tidak dapat disimpan dalam format yang didukung.")
+                content = f'CLOAKBROWSER_LICENSE_KEY="{key}"\n' if key is not None else "# Environment privat vie; nilai shell menang.\n"
+            else:
+                content = raw.decode("utf-8")
+            if all(current.explicit(key).source == "unset" for key in BINARY_KEYS):
+                found = current.browser_location()
+                if found is not None and found.source in {"cache", "metadata"}:
+                    path = str(found.path)
+                    if any(ord(c) < 32 or c == '"' for c in path):
+                        raise file_error("Path browser tidak dapat disimpan dalam format env yang didukung.")
+                    if content and not content.endswith("\n"):
+                        content += "\n"
+                    content += "# Browser ditemukan otomatis oleh vie; override shell tetap diprioritaskan.\n"
+                    content += f'VIE_CLOAKBROWSER_BINARY="{path}"\nCLOAKBROWSER_BINARY_PATH="{path}"\n'
+            if raw is None or content.encode() != raw:
+                atomic_write(self.paths.env, content.encode(), user.uid, user.gid)
 
     def public(self) -> list[dict[str, object]]:
         keys = set(PRIMARY_KEYS) | {key for key in self.shell.keys() | self.values.keys()

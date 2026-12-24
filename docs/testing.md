@@ -69,11 +69,14 @@ source ini. SDK/browser nyata belum dipasang oleh proses pengerjaan proyek.
 
 Pemanggilan show pertama tidak membuat state. Reset/set membuat state milik user
 jika belum ada, menyimpan perubahan atomik, dan menulis log yang diizinkan.
-Sebelum login nyata, reset mengembalikan kebijakan `auto`. UA HTTP awal dapat
-berupa `vie/<versi>` sampai UA browser tersedia dari sesi login terverifikasi.
+Reset mengembalikan kebijakan `auto`: UA Android 10 dengan snapshot Chrome
+Stable yang tercantum di build-info. HTTP UA dan Browser UA harus identik,
+termasuk sebelum login dan setelah set/reset. UA ini hanya untuk request/context
+vie; executable, konfigurasi global dan cache CloakBrowser tidak diubah.
 
 - [ ] Show tidak membuka browser atau mengubah file.
 - [ ] Set/reset mempertahankan key dan komentar konfigurasi lain.
+- [ ] HTTP UA dan Browser UA identik pada auto/custom/reset tanpa memerlukan sesi.
 - [ ] `~/.viefaucet` bermode 0700; config, session/env/log yang ada bermode 0600.
 
 ## 3. Env dan doctor offline
@@ -102,6 +105,13 @@ Jika hanya mode file state sendiri yang keliru:
 
 Flag ini eksplisit mengubah permission. Ia tidak mengikuti symlink, memperbaiki
 owner asing, mengunduh browser, atau mengubah state user lain.
+
+Browser yang sudah ada di `~/.cloakbrowser` terdeteksi oleh `vie env` tanpa
+launch/download. Saat install/upgrade, path tersebut ditambahkan ke env privat
+vie bila kedua key path belum diset. Override shell tetap mengalahkan file.
+Nilai yang ditampilkan tetap masked. UID emulasi 0 tidak lagi otomatis dianggap
+root kernel untuk login; pembatasan pergantian owner pada install/uninstall tetap
+berlaku. Sandbox browser tetap aktif dan memerlukan dukungan dari lingkungan.
 
 - [ ] Env tidak menampilkan nilai key, token, atau rahasia lain.
 - [ ] Doctor offline tidak membuat file atau memulai driver/browser.

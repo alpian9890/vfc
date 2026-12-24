@@ -10,12 +10,12 @@ import stat
 import sys
 import time
 
-from vie import __version__
 from vie.adapters.storage.config import validate_ua
 from vie.adapters.storage.files import check_dir, file_error, kernel_identity
 from vie.core.errors import AppError, ExitCode
 from vie.core.models import CommandName, CommandRequest, CommandResult
 from vie.core.deadlines import deadline
+from vie.core.useragents import effective_user_agent
 from vie.services.runtime import Runtime
 
 
@@ -27,17 +27,15 @@ def environment(request: CommandRequest, runtime: Runtime) -> CommandResult:
 
 def useragent(request: CommandRequest, runtime: Runtime) -> CommandResult:
     action = request.action or "show"
-    session = runtime.sessions.load()
     if action in {"set", "reset"}:
         selected = "auto" if action == "reset" else validate_ua(request.options.get("value"))
         runtime.configs.set_user_agent(selected)
         runtime.log("useragent", "configuration_updated")
     config = runtime.configs.load()
-    browser_ua = session.user_agent if session else None
-    effective = config.user_agent if config.user_agent != "auto" else browser_ua or f"vie/{__version__}"
-    source = "config" if config.user_agent != "auto" else "session" if browser_ua else "fallback"
+    effective = effective_user_agent(config.user_agent)
+    source = "config" if config.user_agent != "auto" else "default"
     return CommandResult(request.command, {"policy": config.user_agent, "effective": effective,
-                                          "source": source, "browser_user_agent": browser_ua})
+                                          "source": source, "browser_user_agent": effective})
 
 
 def dashboard(request: CommandRequest, runtime: Runtime) -> CommandResult:
@@ -63,14 +61,14 @@ def login(request: CommandRequest, runtime: Runtime) -> CommandResult:
         raise AppError("timeout_invalid", "Timeout login harus 1..1800 detik.", ExitCode.USAGE)
     try:
         with deadline(timeout):
-            return _login(request, runtime, timeout)
+            return _login(request, runtime, timeout, config)
     except TimeoutError:
         raise AppError("login_timeout", "Deadline login terlampaui; sesi yang belum diverifikasi tidak dipublikasikan.", ExitCode.VERIFICATION) from None
 
 
-def _login(request: CommandRequest, runtime: Runtime, timeout: int) -> CommandResult:
+def _login(request: CommandRequest, runtime: Runtime, timeout: int, config) -> CommandResult:
     existing = runtime.sessions.load()
-    api = runtime.api()
+    api = runtime.api(config)
     if existing is not None and not request.options.get("force"):
         try:
             identity = api.verify_session(existing)
@@ -83,7 +81,7 @@ def _login(request: CommandRequest, runtime: Runtime, timeout: int) -> CommandRe
                 return CommandResult(request.command, {"user": {"id": identity.user_id, "username": identity.username, "email": identity.email},
                                                        "expiry": existing.expires_at.isoformat() if existing.expires_at else None,
                                                        "reused": True})
-    provider = runtime.browser()
+    provider = runtime.browser(config)
     candidate = provider.login(timeout_seconds=timeout, email=request.options.get("email_google"),
                                password_stdin=bool(request.options.get("password_stdin")),
                                override=request.options.get("browser_binary"), profile=request.options.get("profile_dir"),
@@ -176,7 +174,7 @@ def doctor(request: CommandRequest, runtime: Runtime) -> CommandResult:
            f"{platform.system()} {platform.machine()} / Python {platform.python_version()}", "Gunakan Ubuntu 24.04 amd64/arm64 dan Python >= 3.12.")
     identity = kernel_identity()
     if identity is not None and identity[0] != os.geteuid():
-        report("kernel_identity", "core", "WARN", "UID runtime diemulasi dan berbeda dari UID kernel; perpindahan owner privileged tidak didukung.", "Validasi sudo dan rilis pada Ubuntu native; Termux/PRoot bukan target MVP.")
+        report("kernel_identity", "installation", "WARN", "UID runtime diemulasi; perpindahan owner privileged untuk install/uninstall dibatasi kemampuan kernel.", "Login memakai UID/capability kernel secara terpisah; validasi sudo tetap memerlukan Linux native.")
     check("state", "core", lambda: ("OK", str(runtime.paths.root)) if runtime.paths.check() else ("FAIL", "State belum diinisialisasi."), "Source: vie useragent reset; artifact: vie install.")
     check("config", "core", lambda: (runtime.configs.load() and ("OK" if runtime.paths.config.exists() else "WARN"), "Konfigurasi valid."), "Periksa config.toml; jangan menimpa file rusak tanpa review.")
     check("env_file", "core", lambda: ("OK", "File env privat dapat dibaca.") if (runtime.environment() and runtime.paths.env.exists()) else ("WARN", "File env belum ada; shell/license store masih dapat dipakai."), "Gunakan file env milik user dengan permission 0600.")
@@ -285,8 +283,10 @@ def doctor(request: CommandRequest, runtime: Runtime) -> CommandResult:
             runtime.browser().check_launch(request.options.get("browser_binary"))
             report("browser_launch", "login", "OK", "Launch headless berhasil; profil sementara ditutup.")
             checks[-1]["evidence"] = "explicit_launch"
-        except (AppError, OSError):
-            report("browser_launch", "login", "FAIL", "Launch/key/library OS/sandbox gagal; tidak ada download otomatis.", "Jalankan sebagai user biasa dan periksa kebutuhan SDK/browser/key.")
+        except AppError as error:
+            report("browser_launch", "login", "FAIL", error.message, "Periksa kebutuhan SDK/browser/key serta dukungan sandbox lingkungan.")
+        except OSError:
+            report("browser_launch", "login", "FAIL", "Launch/key/library OS/sandbox gagal; tidak ada download otomatis.", "Periksa kebutuhan SDK/browser/key serta dukungan sandbox lingkungan.")
     else:
         report("browser_launch", "login", "not_checked", "Gunakan --launch-browser untuk pemeriksaan nyata.")
     failed = sum(row["status"] == "FAIL" for row in checks)

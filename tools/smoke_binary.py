@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 
 from vie import __version__
+from vie.core.useragents import DEFAULT_USER_AGENT
 
 
 def main():
@@ -33,6 +34,8 @@ def main():
         for command in ("install", "uninstall", "login", "useragent", "dashboard", "log", "doctor", "env"):
             assert "usage:" in run(command, "--help")
         assert json.loads(run("env", "--json"))["command"] == "env"
+        ua = json.loads(run("useragent", "--json"))["data"]
+        assert ua["effective"] == ua["browser_user_agent"] == DEFAULT_USER_AGENT
         if args.standalone:
             # A standalone directory has adjacent libraries; copying only its
             # inner executable is intentionally not the distribution contract.
@@ -56,6 +59,7 @@ def main():
             assert checks[name]["status"] == "OK", (name, checks[name])
         run("useragent", "set", "Vie-CI/1", executable=installed)
         assert json.loads(run("useragent", "--json", executable=installed))["data"]["effective"] == "Vie-CI/1"
+        assert json.loads(run("useragent", "--json", executable=installed))["data"]["browser_user_agent"] == "Vie-CI/1"
         run("useragent", "reset", executable=installed)
         error = json.loads(run("dashboard", "--json", executable=installed, expected=11))
         assert error["error"]["code"] == "login_required"
