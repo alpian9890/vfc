@@ -13,7 +13,9 @@ gagal setelah kompilasi berhasil.
 
 Konfigurasi Nuitka pada `tools/nuitka-package.config.yml` mengizinkan penelusuran
 dependency sistem Node agar `libatomic.so.1` pada ARM64 ikut dalam payload.
-User tetap tidak perlu memasang Node/Python terpisah.
+RUNPATH driver disiapkan relatif terhadap direktori payload, sehingga Node
+menemukan library tersebut setelah ekstraksi onefile. User tetap tidak perlu
+memasang Node/Python terpisah.
 
 Artifact memakai tar agar permission executable terjaga. Isinya satu binary,
 SHA-256, build-info dengan commit/run/versi dependency, dan notices dependency.

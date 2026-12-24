@@ -28,6 +28,11 @@ def checksum(path):
 
 def compile_binary(mode):
     BUILD.mkdir(parents=True, exist_ok=True)
+    # Nuitka collects Node as a nested executable, rather than a Python shared
+    # library. Give it a relocatable search path to the payload's root, where
+    # Nuitka places libatomic and the other collected native dependencies.
+    node = Path(metadata.distribution("playwright").locate_file("playwright/driver/node"))
+    subprocess.run(["patchelf", "--set-rpath", "$ORIGIN/../..", str(node)], check=True)
     options = [
         sys.executable, "-m", "nuitka", f"--mode={mode}",
         f"--output-dir={BUILD}", f"--output-filename={NAME}",
@@ -42,6 +47,8 @@ def compile_binary(mode):
         options.append(f"--include-distribution-metadata={name}")
     options.append(str(ROOT / "tools" / "vie_entrypoint.py"))
     subprocess.run(options, check=True, cwd=ROOT)
+    copied_node = BUILD / "vie_entrypoint.dist" / "playwright" / "driver" / "node"
+    subprocess.run(["patchelf", "--print-rpath", str(copied_node)], check=True)
 
 
 def collect_notices(target):
@@ -80,7 +87,7 @@ def collect_notices(target):
         with urllib.request.urlopen(url, timeout=60) as response:
             (target / filename).write_bytes(response.read())
     # System runtime libraries that the native compiler may place in the payload.
-    for name in ("libgcc-s1", "libatomic1", "libstdc++6", "libc6", "zlib1g", "libssl3t64", "libffi8", "libbz2-1.0", "liblzma5", "libsqlite3-0", "libuuid1", "libexpat1"):
+    for name in ("libgcc-s1", "libatomic1", "libstdc++6", "libc6", "zlib1g", "libssl3t64", "libffi8", "libbz2-1.0", "liblzma5", "libsqlite3-0", "libuuid1", "libexpat1", "libreadline8t64", "libtinfo6"):
         source = Path("/usr/share/doc") / name / "copyright"
         if source.is_file():
             shutil.copyfile(source, target / (name + "-copyright.txt"))
