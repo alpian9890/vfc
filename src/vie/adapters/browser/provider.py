@@ -51,6 +51,8 @@ def quiet_sdk():
 
 def sdk_failure(error: Exception, *, provisioning: bool = False) -> AppError:
     name = type(error).__name__
+    if any(text in str(error) for text in ("Running as root without --no-sandbox", "No usable sandbox", "Failed to move to new namespace")):
+        return AppError("browser_sandbox_unavailable", "Chromium menolak sandbox di lingkungan ini. Gunakan Linux native sebagai user biasa, atau pilih --no-browser-sandbox secara eksplisit untuk kompatibilitas proses vie.", ExitCode.BROWSER)
     if name == "CloakBrowserLicenseError":
         text = str(error).lower()
         if any(word in text for word in ("unreachable", "could not be validated", "couldn't verify", "network")):
@@ -120,7 +122,7 @@ class CloakBrowserProvider:
                 os.environ["CLOAKBROWSER_AUTO_UPDATE"] = old_update
 
     def provision(self) -> dict[str, object]:
-        self._ordinary_user()
+        self._browser_home()
         key = self.key()
         with quiet_sdk():
             sdk = self.sdk()
@@ -141,17 +143,20 @@ class CloakBrowserProvider:
         atomic_write(self.paths.root / "browser.json", json.dumps(metadata).encode(), user.uid, user.gid)
         return {"browser": str(binary), "download": "explicit", "status": "ready"}
 
-    def _ordinary_user(self) -> None:
-        identity = kernel_identity()
-        privileged = (identity[0] == 0 or identity[2] != 0) if identity is not None else os.geteuid() == 0
-        if privileged:
-            raise file_error("Browser dengan sandbox memerlukan proses tanpa hak root/capability kernel. Jalankan browser sebagai user biasa; UID emulasi non-root didukung.")
+    def _browser_home(self) -> None:
         if Path.home() != self.paths.user.home:
             raise file_error("HOME proses tidak cocok dengan database user; perbaiki environment sebelum memakai SDK.")
 
+    def _ordinary_user(self, *, sandbox: bool = True) -> None:
+        identity = kernel_identity()
+        privileged = (identity[0] == 0 or identity[2] != 0) if identity is not None else os.geteuid() == 0
+        if sandbox and privileged:
+            raise file_error("Browser dengan sandbox memerlukan proses tanpa hak root/capability kernel. Gunakan user biasa atau pilih --no-browser-sandbox secara eksplisit.")
+        self._browser_home()
+
     @contextmanager
-    def context(self, *, override=None, profile: Path | None = None, temporary: bool = False):
-        self._ordinary_user()
+    def context(self, *, override=None, profile: Path | None = None, temporary: bool = False, sandbox: bool = True):
+        self._ordinary_user(sandbox=sandbox)
         binary = self.local_binary(override)
         if binary is None:
             raise file_error("Browser belum tersedia; jalankan vie install --browser-only sebagai user biasa.")
@@ -175,7 +180,7 @@ class CloakBrowserProvider:
                                 str(selected), headless=True, license_key=key,
                                 user_agent=effective_user_agent(self.config.user_agent),
                                 timeout=self.config.launch_timeout * 1000,
-                                chromium_sandbox=True, stealth_args=False, humanize=False,
+                                chromium_sandbox=sandbox, stealth_args=False, humanize=False,
                                 locale="en-US", timezone=self.config.timezone or "UTC",
                             )
                         yield context
@@ -231,18 +236,20 @@ class CloakBrowserProvider:
             detail = f" File runtime belum tersedia: {missing}." if missing in {"cacert.pem", "ca-certificates.crt", "openssl.cnf", "node", "cli.js"} else ""
             raise AppError("driver_probe_failed", f"Pemeriksaan driver gagal pada tahap {phase} ({kind}).{detail}", ExitCode.BROWSER) from None
 
-    def check_launch(self, override=None) -> dict[str, object]:
-        with self.context(override=override, temporary=True) as context:
+    def check_launch(self, override=None, *, sandbox: bool = True) -> dict[str, object]:
+        with self.context(override=override, temporary=True, sandbox=sandbox) as context:
             page = context.new_page()
             page.goto("about:blank", timeout=self.config.launch_timeout * 1000)
             ua = page.evaluate("navigator.userAgent")
+        if ua != effective_user_agent(self.config.user_agent):
+            raise AppError("browser_ua_mismatch", "UA yang dikembalikan browser berbeda dari UA efektif vie; periksa adapter/versi browser.", ExitCode.BROWSER)
         return {"headless": True, "user_agent": ua, "launch": "OK"}
 
     def login(self, *, timeout_seconds: int, email: str | None = None, password_stdin: bool = False,
-              override=None, profile: Path | None = None, screenshot_on_fail: bool = False) -> Session:
+              override=None, profile: Path | None = None, screenshot_on_fail: bool = False, sandbox: bool = True) -> Session:
         try:
             with deadline(timeout_seconds):
-                with self.context(override=override, profile=profile) as context:
+                with self.context(override=override, profile=profile, sandbox=sandbox) as context:
                     page = context.pages[0] if context.pages else context.new_page()
                     try:
                         return self._login_pages(page, timeout_seconds, email, password_stdin)

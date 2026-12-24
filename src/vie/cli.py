@@ -90,6 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
     login.add_argument("--browser-binary", type=Path, metavar="PATH", help="Override executable CloakBrowser.")
     login.add_argument("--screenshot-on-fail", action="store_true", help="Izinkan diagnostik screenshot privat.")
     login.add_argument("--debug", action="store_true", help="Detail diagnostik yang disanitasi.")
+    login.add_argument("--no-browser-sandbox", action="store_true", help="Kompatibilitas root/PRoot: nonaktifkan sandbox Chromium hanya untuk proses ini.")
 
     useragent = command(CommandName.USERAGENT, "Melihat atau mengganti kebijakan user-agent.")
     _json_option(useragent)
@@ -116,6 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--launch-browser", action="store_true", help="Pemeriksaan launch browser secara eksplisit.")
     doctor.add_argument("--browser-binary", type=Path, metavar="PATH", help="Override browser yang diperiksa.")
     doctor.add_argument("--fix-perms", action="store_true", help="Perbaikan permission state yang terbatas.")
+    doctor.add_argument("--no-browser-sandbox", action="store_true", help="Mode kompatibilitas tanpa sandbox; memerlukan --launch-browser.")
 
     env = command(CommandName.ENV, "Menampilkan status environment dengan nilai tersamarkan.")
     _json_option(env)
@@ -152,6 +154,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if any(arg.partition("=")[0] in _SECRET_OPTIONS for arg in arguments):
         parser.error("Rahasia tidak diterima melalui argumen; gunakan prompt/stdin atau env privat sesuai command.")
     args = parser.parse_args(arguments)
+    if args.command == CommandName.DOCTOR and args.no_browser_sandbox and not args.launch_browser:
+        parser.error("--no-browser-sandbox memerlukan --launch-browser.")
     if args.command == CommandName.INSTALL and args.browser_only:
         if args.prefix is not None or args.binary is not None or args.force:
             parser.error("--browser-only tidak dapat digabung dengan --prefix, --binary, atau --force.")

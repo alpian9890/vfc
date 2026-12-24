@@ -695,6 +695,12 @@ sebagai key salah.
 
 ### 6.1 Resolusi browser dan license
 
+Sandbox aktif secara default. Chromium dapat tetap melihat UID virtual 0 meski
+kernel menjalankan proses non-root. Untuk lingkungan tersebut, login dan doctor
+launch menerima `--no-browser-sandbox` sebagai pilihan eksplisit per proses.
+Opsi tidak disimpan ke konfigurasi global vendor, tidak memengaruhi command
+install/uninstall, dan doctor menampilkan status sandbox serta UA browser aktual.
+
 Urutan browser: `--browser-binary` -> path dari shell -> path dari file env ->
 `[browser].binary` -> metadata vie -> cache vendor. Dalam satu lapisan env,
 `VIE_CLOAKBROWSER_BINARY` diprioritaskan terhadap `CLOAKBROWSER_BINARY_PATH`.

@@ -1,6 +1,6 @@
 """Browser lifecycle against a fake SDK/page; no installed browser or Google traffic."""
 
-from contextlib import redirect_stdout
+from contextlib import redirect_stdout, nullcontext
 from dataclasses import replace
 from io import StringIO
 import os
@@ -89,6 +89,40 @@ class FakePage:
 
 
 class BrowserTests(IsolatedTest):
+    def test_privileged_browser_requires_explicit_compatibility_mode(self):
+        provider = self.provider()
+        with patch("vie.adapters.browser.provider.kernel_identity", return_value=(0, 0, 1)), patch("vie.adapters.browser.provider.Path.home", return_value=self.paths.user.home):
+            with self.assertRaises(AppError):
+                provider._ordinary_user()
+            provider._ordinary_user(sandbox=False)
+
+    def test_compatibility_mode_is_scoped_to_context(self):
+        provider = self.provider()
+        sdk = Mock()
+        with patch.object(provider, "_ordinary_user") as identity, patch.object(provider, "local_binary", return_value=self.elf()), patch.object(provider, "sdk", return_value=sdk):
+            with provider.context(sandbox=False):
+                self.assertFalse(sdk.launch_persistent_context.call_args.kwargs["chromium_sandbox"])
+        identity.assert_called_once_with(sandbox=False)
+        sdk.launch_persistent_context.return_value.close.assert_called_once()
+
+    def test_launch_probe_checks_observed_ua_and_rejects_mismatch(self):
+        provider = self.provider()
+        context = Mock()
+        context.new_page.return_value.evaluate.return_value = DEFAULT_USER_AGENT
+        with patch.object(provider, "context", return_value=nullcontext(context)):
+            self.assertEqual(provider.check_launch(sandbox=False)["user_agent"], DEFAULT_USER_AGENT)
+        context.new_page.return_value.evaluate.return_value = "Unapplied-UA/1"
+        with patch.object(provider, "context", return_value=nullcontext(context)):
+            with self.assertRaises(AppError) as error:
+                provider.check_launch()
+        self.assertEqual(error.exception.code, "browser_ua_mismatch")
+
+    def test_sandbox_error_explains_compatibility_without_raw_arguments(self):
+        error = sdk_failure(RuntimeError("private-license-argument Running as root without --no-sandbox"))
+        self.assertEqual(error.code, "browser_sandbox_unavailable")
+        self.assertIn("--no-browser-sandbox", error.message)
+        self.assertNotIn("private-license", error.message)
+
     def test_emulated_root_uses_kernel_identity_and_still_checks_home(self):
         provider = self.provider()
         with patch("vie.adapters.browser.provider.os.geteuid", return_value=0), patch("vie.adapters.browser.provider.kernel_identity", return_value=(10217, 10217, 0)), patch("vie.adapters.browser.provider.Path.home", return_value=self.paths.user.home):

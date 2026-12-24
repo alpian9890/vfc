@@ -82,10 +82,13 @@ def _login(request: CommandRequest, runtime: Runtime, timeout: int, config) -> C
                                                        "expiry": existing.expires_at.isoformat() if existing.expires_at else None,
                                                        "reused": True})
     provider = runtime.browser(config)
+    if request.options.get("no_browser_sandbox"):
+        runtime.terminal.say("Mode kompatibilitas: sandbox Chromium nonaktif hanya untuk proses browser vie ini.")
     candidate = provider.login(timeout_seconds=timeout, email=request.options.get("email_google"),
                                password_stdin=bool(request.options.get("password_stdin")),
                                override=request.options.get("browser_binary"), profile=request.options.get("profile_dir"),
-                               screenshot_on_fail=bool(request.options.get("screenshot_on_fail")))
+                               screenshot_on_fail=bool(request.options.get("screenshot_on_fail")),
+                               sandbox=not bool(request.options.get("no_browser_sandbox")))
     actual = api.verify_session(candidate)
     expected_email = request.options.get("email_google") or candidate.identity.email
     if expected_email and (not actual.email or actual.email.casefold() != expected_email.casefold()):
@@ -279,10 +282,14 @@ def doctor(request: CommandRequest, runtime: Runtime) -> CommandResult:
     else:
         report("api", "session", "not_checked", "Gunakan --online untuk verifikasi.")
     if request.options.get("launch_browser"):
+        sandbox = not bool(request.options.get("no_browser_sandbox"))
+        if not sandbox:
+            report("browser_sandbox", "login", "WARN", "Sandbox Chromium dinonaktifkan secara eksplisit hanya untuk proses ini.", "Gunakan default sandbox pada lingkungan Linux native yang mendukungnya.")
         try:
-            runtime.browser().check_launch(request.options.get("browser_binary"))
+            observed = runtime.browser().check_launch(request.options.get("browser_binary"), sandbox=sandbox)
             report("browser_launch", "login", "OK", "Launch headless berhasil; profil sementara ditutup.")
             checks[-1]["evidence"] = "explicit_launch"
+            checks[-1]["user_agent"] = observed["user_agent"]
         except AppError as error:
             report("browser_launch", "login", "FAIL", error.message, "Periksa kebutuhan SDK/browser/key serta dukungan sandbox lingkungan.")
         except OSError:

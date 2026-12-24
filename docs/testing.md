@@ -117,6 +117,21 @@ berlaku. Sandbox browser tetap aktif dan memerlukan dukungan dari lingkungan.
 - [ ] Doctor offline tidak membuat file atau memulai driver/browser.
 - [ ] Doctor menjelaskan SDK, key, state, atau permission yang belum siap.
 
+### Kompatibilitas root/PRoot
+
+Jika Chromium melaporkan penolakan sandbox karena UID virtual 0, pilih mode
+kompatibilitas secara eksplisit untuk proses vie:
+
+```bash
+vie doctor --launch-browser --no-browser-sandbox
+vie login --no-browser-sandbox
+```
+
+Flag ini menonaktifkan sandbox Chromium hanya untuk launch tersebut. Default
+tetap aktif dan tidak ada perubahan pada executable/config global CloakBrowser.
+Doctor juga memeriksa UA browser aktual terhadap UA efektif vie. Pemeriksaan
+ownership/private state untuk install/uninstall tetap berlaku.
+
 ## 4. SDK dan provisioning browser
 
 Langkah ini memerlukan unduhan dependency runtime, termasuk driver SDK. Jalankan

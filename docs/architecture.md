@@ -1,6 +1,6 @@
 # Arsitektur implementasi source
 
-Status: `0.1.0.dev2` untuk uji manual. Packaging/driver binary C1 ARM64 sudah
+Status: `0.1.0.dev3` untuk uji manual. Packaging/driver binary C1 ARM64 sudah
 lulus CI; autentikasi produksi C2 masih menunggu uji pemilik akun. Workflow
 testing ARM64 berjalan di GitHub Actions; publikasi release dan amd64 menyusul.
 
@@ -67,6 +67,9 @@ backend sudah terbukti; response yang tidak dikenali menghasilkan error 17.
   belum memiliki override path dan mempertahankan license/komentar/key lainnya.
 - Guard browser membaca UID/capability kernel sehingga UID 0 yang diemulasi tidak
   dianggap root kernel. Guard filesystem dan perpindahan owner tidak dilonggarkan.
+- Chromium dapat tetap melihat UID virtual 0. Mode `--no-browser-sandbox` hanya
+  aktif bila dipilih pada login/launch doctor, tanpa mengubah default atau vendor
+  binary. Doctor menandai mode ini dan memeriksa UA hasil `navigator.userAgent`.
 
 ## Login
 

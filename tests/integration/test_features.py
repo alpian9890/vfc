@@ -16,6 +16,30 @@ from vie.core.useragents import DEFAULT_USER_AGENT
 
 
 class FeatureTests(IsolatedTest):
+    def test_login_compatibility_mode_reaches_browser_only_when_requested(self):
+        browser, api = Mock(), Mock()
+        browser.login.return_value = SESSION
+        api.verify_session.return_value = IDENTITY
+        self.runtime.browser_factory = lambda *args: browser
+        self.runtime.api_factory = lambda *args: api
+        self.assertEqual(self.cli("login", "--no-browser-sandbox")[0], 0)
+        self.assertFalse(browser.login.call_args.kwargs["sandbox"])
+
+    def test_doctor_compatibility_mode_requires_launch_and_reports_observed_ua(self):
+        with self.assertRaises(SystemExit) as error:
+            self.cli("doctor", "--no-browser-sandbox")
+        self.assertEqual(error.exception.code, 2)
+        self.initialize()
+        browser = Mock()
+        browser.check_launch.return_value = {"user_agent": DEFAULT_USER_AGENT}
+        self.runtime.browser_factory = lambda *args: browser
+        status, output, _ = self.cli("doctor", "--launch-browser", "--no-browser-sandbox", "--json")
+        self.assertEqual(status, 0)
+        browser.check_launch.assert_called_once_with(None, sandbox=False)
+        checks = {row["name"]: row for row in json.loads(output)["data"]["checks"]}
+        self.assertEqual(checks["browser_sandbox"]["status"], "WARN")
+        self.assertEqual(checks["browser_launch"]["user_agent"], DEFAULT_USER_AGENT)
+
     def cli(self, *arguments):
         output, errors = StringIO(), StringIO()
         with patch("vie.bootstrap.create_application", return_value=create_application(self.runtime)), redirect_stdout(output), redirect_stderr(errors):
