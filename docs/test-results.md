@@ -62,3 +62,38 @@ menemukan WARN palsu pada path driver: metadata distribution pada Nuitka tidak
 dapat dipakai untuk menemukan executable Node. Resolusi driver diperbaiki agar
 mengikuti lokasi payload, tanpa mengubah pemeriksaan ELF/permission. Transport
 SDK pada run tersebut sudah berhasil dijalankan; onefile belum diuji pada run itu.
+
+## Hasil build ARM64 yang lulus
+
+- [Run 51575585643](https://github.com/alpian9890/vfc/actions/runs/51575585643): **success**.
+- Commit artifact: `6cb195aa16e255f46e142e63a17f3c74ed399929`.
+- Versi: `0.1.0.dev1`; target Linux ARM64 / Ubuntu 24.04 native.
+- Source: 66 tes, 65 lulus dan 1 skip yang memerlukan root; tes UID tersebut
+  dijalankan lagi sebagai root pada runner native dan lulus.
+- Standalone lulus: help semua command, metadata dependency, SDK dan driver Node.
+- Onefile lulus: cwd berbeda, self-install, checksum executable hasil copy,
+  doctor/driver, user-agent, env JSON, dashboard tanpa sesi, log dan uninstall.
+- Container Ubuntu 24.04 minimal tanpa Python/Node terpisah dan dengan jaringan
+  dinonaktifkan lulus uji driver serta self-install/uninstall.
+- Binary: `vie-arm64`, **48.827.096 byte (46,57 MiB)**.
+- SHA-256: `d4a6197225ac1007dc55dcd29ca04efa15e67da15873b849780f951b4a725a35`.
+- Toolchain: Python 3.12.16, Nuitka 4.4.4, Clang 18.1.3; SDK CloakBrowser 0.8.1
+  dan Playwright 1.65.3. Detail dependency dan lock hash ada di build-info artifact.
+
+Perbaikan packaging mencakup resolusi path driver dari payload, pembundelan
+`libatomic.so.1` ARM64, dan RUNPATH Node yang relatif terhadap root payload.
+Guard ownership tetap aktif; fixture root pada container memakai salinan
+executable yang memang dimiliki root.
+
+Arsip membawa binary, checksum, build-info, lisensi dan notices. Browser vendor
+tidak dibundel. Build hanya berjalan di GitHub Actions; mesin lokal dipakai untuk
+edit, tes source, serta mengunduh dan memeriksa hasilnya.
+
+Unduhan lokal diverifikasi sebagai ELF64 ARM64 dengan SHA-256 yang sama.
+`--version` menghasilkan `vie 0.1.0.dev1` dengan exit 0, dan `login --help`
+juga lulus. Shortcut lokal `dist/vie-arm64` menunjuk ke binary pada direktori
+unduhan run ini; `./vie` di root repo tetap merupakan launcher source Python.
+
+Hasil ini belum membuktikan login Google, download/launch browser vendor,
+kecocokan API Vie Faucet produksi, atau arsitektur amd64. Gunakan checklist
+[uji per fitur](testing.md) untuk uji akun/browser nyata.

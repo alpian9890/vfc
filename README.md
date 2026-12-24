@@ -6,8 +6,9 @@ Implementasi source `vie` untuk Ubuntu 24.04 amd64/arm64. Versi development:
 ## Status
 
 Delapan command sudah mempunyai handler nyata. Pengujian otomatis menggunakan
-filesystem sementara, API sintetis, serta SDK/Page browser simulasi. Login Google,
-kontrak API produksi, dan binary Nuitka belum dianggap lulus end-to-end.
+filesystem sementara, API sintetis, serta SDK/Page browser simulasi. Packaging
+Nuitka ARM64 sudah lulus CI, termasuk driver SDK dan Ubuntu minimal. Login Google
+serta kontrak API produksi masih menunggu uji end-to-end oleh pemilik akun.
 
 | Command | Implementasi source |
 |---|---|
@@ -86,8 +87,9 @@ PYTHONPATH=src:/tmp/viefaucet-source-deps python3 -B -m unittest discover -s tes
 
 SDK besar, browser, compiler, dan akses akun tidak diperlukan oleh suite ini.
 Pengujian sudo dengan perpindahan UID tidak dianggap terbukti pada environment
-UID emulasi; pengujian native ditandai pending. Pengujian installer memakai ELF
-sintetis dan verifier yang diinjeksi, bukan artifact Nuitka yang belum dibangun.
+UID emulasi; tes tersebut dijalankan terpisah dan lulus pada runner Ubuntu native.
+Suite source installer memakai ELF sintetis dan verifier yang diinjeksi.
+Workflow ARM64 juga menguji self-install/uninstall memakai artifact Nuitka asli.
 
 ## Arsitektur
 

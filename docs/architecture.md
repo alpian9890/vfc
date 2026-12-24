@@ -1,8 +1,8 @@
 # Arsitektur implementasi source
 
-Status: source `0.1.0.dev1` untuk uji manual. Validasi binary C1 dan autentikasi
-produksi C2 belum selesai. Workflow testing ARM64 berjalan di GitHub Actions;
-publikasi release dan amd64 masih menyusul.
+Status: `0.1.0.dev1` untuk uji manual. Packaging/driver binary C1 ARM64 sudah
+lulus CI; autentikasi produksi C2 masih menunggu uji pemilik akun. Workflow
+testing ARM64 berjalan di GitHub Actions; publikasi release dan amd64 menyusul.
 
 ## Alur
 
