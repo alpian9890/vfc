@@ -15,6 +15,9 @@ user_agent = "auto"
 timezone = ""
 timeout = 30
 max_response_bytes = 2097152
+address_family = "auto"
+connect_timeout = 5
+dashboard_timeout = 30
 
 [browser]
 binary = ""
@@ -46,6 +49,9 @@ class Config:
     backup_count: int = 20
     total_max_bytes: int = 67108864
     diagnostic_max_age_days: int = 7
+    http_address_family: str = "auto"
+    http_connect_timeout: int = 5
+    dashboard_timeout: int = 30
 
 
 def validate_ua(value: object) -> str:
@@ -88,6 +94,9 @@ def parse_config(text: str) -> Config:
         level = setting("logging", "level", "INFO")
         if level not in {"DEBUG", "INFO", "WARNING", "ERROR"}:
             raise ValueError("logging.level tidak valid")
+        family = setting("http", "address_family", "auto")
+        if family not in {"auto", "ipv4", "ipv6"}:
+            raise ValueError("http.address_family harus auto/ipv4/ipv6")
         config = Config(
             ua, timezone, number("http", "timeout", 30, 1, 300),
             number("http", "max_response_bytes", 2097152, 1024, 16777216),
@@ -97,6 +106,9 @@ def parse_config(text: str) -> Config:
             number("logging", "backup_count", 20, 0, 1000),
             number("logging", "total_max_bytes", 67108864, 2048, 1073741824),
             number("logging", "diagnostic_max_age_days", 7, 1, 365),
+            http_address_family=family,
+            http_connect_timeout=number("http", "connect_timeout", 5, 1, 60),
+            dashboard_timeout=number("http", "dashboard_timeout", 30, 1, 300),
         )
         if config.total_max_bytes < config.file_max_bytes:
             raise ValueError("logging.total_max_bytes harus >= file_max_bytes")

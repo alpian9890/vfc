@@ -48,6 +48,14 @@ def _json_option(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", dest="json_output", help="Output JSON.")
 
 
+def _network_options(parser: argparse.ArgumentParser) -> None:
+    family = parser.add_mutually_exclusive_group()
+    family.add_argument("--ipv4", action="store_true", help="Gunakan IPv4 untuk koneksi API vie.")
+    family.add_argument("--ipv6", action="store_true", help="Gunakan IPv6 untuk koneksi API vie.")
+    parser.add_argument("--no-spinner", action="store_true", help="Tampilkan hasil tiap request tanpa animasi.")
+    parser.add_argument("--quiet", action="store_true", help="Sembunyikan progres/ringkasan HTTP; hasil dan error tetap tampil.")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="vie",
@@ -82,6 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
     uninstall.add_argument("--dry-run", action="store_true", help="Rencana tanpa perubahan.")
 
     login = command(CommandName.LOGIN, "Login akun melalui CloakBrowser headless.")
+    _network_options(login)
     login.add_argument("--email-google", metavar="EMAIL", help="Akun yang dipilih pengguna.")
     login.add_argument("--password-stdin", action="store_true", help="Baca password dari stdin saat login.")
     login.add_argument("--timeout", type=_positive_int, metavar="DETIK", help="Deadline login (default: config/300).")
@@ -102,6 +111,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     dashboard = command(CommandName.DASHBOARD, "Mengambil satu snapshot dashboard melalui HTTP.")
     _json_option(dashboard)
+    _network_options(dashboard)
 
     log = command(CommandName.LOG, "Membaca log secara terbatas.")
     log.add_argument("--lines", type=_line_count, default=1000, metavar="N", help="Baris terakhir (1..10000; default: 1000).")
@@ -112,6 +122,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     doctor = command(CommandName.DOCTOR, "Memeriksa kesiapan runtime, state, dan browser.")
     _json_option(doctor)
+    _network_options(doctor)
     doctor.add_argument("--online", action="store_true", help="Pemeriksaan sesi melalui API secara eksplisit.")
     doctor.add_argument("--check-driver", action="store_true", help="Uji driver lokal tanpa membuka atau mengunduh browser.")
     doctor.add_argument("--launch-browser", action="store_true", help="Pemeriksaan launch browser secara eksplisit.")

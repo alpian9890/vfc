@@ -1,9 +1,27 @@
 # Panduan uji source per fitur
 
 Status: implementasi development, belum rilis. Build binary testing ARM64
-dilakukan hanya di GitHub Actions. Tidak ada akses akun produksi. Uji otomatis
-menggunakan data sintetis dan filesystem sementara. Checklist end-to-end di
-bawah sengaja belum dicentang.
+dilakukan hanya di GitHub Actions. Pemilik akun sudah mengonfirmasi login dan
+dashboard pada dev5. Uji otomatis menggunakan data sintetis dan filesystem
+sementara; checklist berikut tetap tersedia untuk pengulangan uji per fitur.
+
+## Progres HTTP dan benchmark dev6
+
+```bash
+vie dashboard
+vie dashboard --no-spinner
+vie dashboard --ipv4
+vie dashboard --json
+time vie dashboard --quiet
+time vie --version
+```
+
+Periksa empat hasil request, IPv4 dan reuse setelah request pertama, counter
+IN/OUT, serta ringkasan HTTP di stderr. JSON harus bersih, tanpa spinner, dan
+memuat metrik pada `data.network`. `--quiet` menyembunyikan progres HTTP.
+Bandingkan median beberapa command dengan jeda, pisahkan waktu proses dan
+HTTP, dan ukur startup hangat setelah satu launch awal. Detail cakupan byte,
+deadline, proxy dan cache runtime ada di [performance.md](performance.md).
 
 ## Binary testing dari Actions
 

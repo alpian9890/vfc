@@ -42,7 +42,7 @@ def dashboard(request: CommandRequest, runtime: Runtime) -> CommandResult:
     session = runtime.sessions.load()
     if session is None:
         raise AppError("login_required", "Belum login; jalankan vie login.", ExitCode.AUTHENTICATION)
-    runtime.log("dashboard", "request_started")
+    runtime.log("dashboard", "request_started", level="DEBUG")
     data, warnings = runtime.api().dashboard(session)
     runtime.log("dashboard", "snapshot_partial" if warnings else "snapshot_complete")
     return CommandResult(request.command, data, warnings)
@@ -310,6 +310,7 @@ HANDLERS = {CommandName.ENV: environment, CommandName.USERAGENT: useragent,
 def dispatch(request: CommandRequest, runtime: Runtime | None = None) -> CommandResult:
     selected = runtime or Runtime.for_request(request)
     started = time.monotonic()
+    selected.configure_network(request)
 
     def event(message, level):
         writable = request.command in {CommandName.LOGIN, CommandName.DASHBOARD, CommandName.INSTALL} or (request.command is CommandName.USERAGENT and request.action in {"set", "reset"})
@@ -324,6 +325,9 @@ def dispatch(request: CommandRequest, runtime: Runtime | None = None) -> Command
 
     try:
         result = HANDLERS[request.command](request, selected)
+        network = selected.network_snapshot()
+        if network is not None:
+            result = replace(result, data={**result.data, "network": network})
         event("completed", "DEBUG")
         return result
     except AppError as error:
@@ -335,3 +339,5 @@ def dispatch(request: CommandRequest, runtime: Runtime | None = None) -> Command
     except OSError:
         event("failed code=io", "ERROR")
         raise AppError("io_failed", "Operasi file/proses gagal; state lama dipertahankan bila belum dipublikasikan. Periksa disk/permission.", ExitCode.IO) from None
+    finally:
+        selected.close_network()

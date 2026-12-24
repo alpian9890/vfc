@@ -1,14 +1,15 @@
 # viefaucet-cli
 
 Implementasi source `vie` untuk Ubuntu 24.04 amd64/arm64. Versi development:
-`0.1.0.dev5`. Spesifikasi produk tetap berada di [PRD.md](PRD.md).
+`0.1.0.dev6`. Spesifikasi produk tetap berada di [PRD.md](PRD.md).
 
 ## Status
 
 Delapan command sudah mempunyai handler nyata. Pengujian otomatis menggunakan
 filesystem sementara, API sintetis, serta SDK/Page browser simulasi. Packaging
-Nuitka ARM64 sudah lulus CI, termasuk driver SDK dan Ubuntu minimal. Login Google
-serta kontrak API produksi masih menunggu uji end-to-end oleh pemilik akun.
+Nuitka ARM64 sudah lulus CI, termasuk driver SDK dan Ubuntu minimal. Pemilik akun
+telah mengonfirmasi login dan dashboard dasar bekerja. Variasi verifikasi Google
+dan pemetaan seluruh field API masih memerlukan pengujian lanjutan.
 
 | Command | Implementasi source |
 |---|---|
@@ -25,6 +26,11 @@ Browser hanya diperoleh lewat `install --browser-only`. Login memakai executable
 lokal; tidak mengunduh browser diam-diam. SDK browser adalah dependency opsional
 source dan disertakan bersama driver pada binary testing ARM64. Executable
 browser vendor tetap diunduh terpisah oleh pemilik license.
+
+Dashboard menampilkan progres tiap request dan estimasi data IN/OUT. Transport
+memakai HTTPS keep-alive, gzip/deflate, dan IPv4-first dengan fallback IPv6.
+`--no-spinner`, `--quiet`, `--ipv4`, `--ipv6`, serta metrik `--json` dijelaskan di
+[panduan performa](docs/performance.md), termasuk cache runtime binary.
 
 ## Binary testing ARM64
 

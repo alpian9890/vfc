@@ -1,7 +1,7 @@
 # Arsitektur implementasi source
 
-Status: `0.1.0.dev5` untuk uji manual. Packaging/driver binary C1 ARM64 sudah
-lulus CI; autentikasi produksi C2 masih menunggu uji pemilik akun. Workflow
+Status: `0.1.0.dev6` untuk uji manual. Packaging/driver binary C1 ARM64 sudah
+lulus CI; pemilik akun sudah mengonfirmasi login dan dashboard pada dev5. Workflow
 testing ARM64 berjalan di GitHub Actions; publikasi release dan amd64 menyusul.
 
 ## Alur
@@ -36,9 +36,21 @@ sesi, SDK browser, atau konfigurasi pengguna.
 | `observability` | Log privat terkoordinasi lintas proses, redaksi, kuota/retention, reverse tail/follow |
 | `presentation` | Formatter publik dan interaksi terminal; tanpa interpretasi raw exception SDK |
 
-Kontrak API/DOM masih kandidat dan terisolasi pada adapter. Response produksi
-belum dicocokkan dengan fixture nyata. Model internal tidak mengklaim field
-backend sudah terbukti; response yang tidak dikenali menghasilkan error 17.
+Kontrak API/DOM terisolasi pada adapter. Login dan dashboard produksi sudah
+berhasil diuji pemilik akun; variasi challenge dan field opsional tetap memerlukan
+validasi lanjutan. Response yang tidak dikenali menghasilkan error 17.
+
+HTTP dipisahkan menjadi `client.py` untuk endpoint/kontrak dan `transport.py`
+untuk koneksi HTTPS persisten, resolver per-client, proxy, pembacaan terukur,
+dan kompresi. `core.telemetry` menyimpan counter/event per command tanpa header
+atau body privat. `presentation.progress` merender stderr; Runtime menutup semua
+client dan spinner pada sukses, exception, atau Ctrl-C. JSON mendapat metrik
+tambahan di `data.network`; empat endpoint dashboard tetap dipanggil.
+
+Onefile memakai cache runtime per user/build dengan guard native sebelum payload
+dimuat. Patch compiler dipin dan dibatasi ke CI. Lock ekstraksi dan lease proses
+melindungi concurrency; retensi hanya menghapus cache vie yang sedang tidak
+aktif. Detail kontrak/perintah ada di [performance.md](performance.md).
 
 ## Efek samping
 

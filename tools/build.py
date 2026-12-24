@@ -43,6 +43,12 @@ def compile_binary(mode):
         "--assume-yes-for-downloads", "--lto=no", "--jobs=4", "--clang",
         f"--report={BUILD / ('report-' + mode + '.xml')}",
     ]
+    if mode == "onefile":
+        from patch_nuitka_cache import apply_cache_guard
+        from vie import __version__
+        apply_cache_guard()
+        key = f"{__version__}-{os.environ['GITHUB_SHA']}-arm64"
+        options.extend(["--onefile-cache-mode=cached", f"--onefile-tempdir-spec={{HOME}}/.cache/viefaucet/runtime/{key}"])
     for name in ("tomlkit", "cloakbrowser", "playwright", "httpx", "cryptography"):
         options.append(f"--include-distribution-metadata={name}")
     options.append(str(ROOT / "tools" / "vie_entrypoint.py"))
@@ -119,8 +125,9 @@ def package():
         "binary_size": binary.stat().st_size, "binary_sha256": checksum(binary),
         "default_user_agent": DEFAULT_USER_AGENT, "chrome_android_stable": CHROME_ANDROID_STABLE,
         "chrome_stable_checked_at": CHROME_STABLE_CHECKED_AT,
-        "smoke_tests": ["standalone", "onefile", "minimal_ubuntu_without_python_node", "local_sdk_driver", "self_install_uninstall"],
+        "smoke_tests": ["standalone", "onefile", "runtime_cache_security_and_concurrency", "minimal_ubuntu_without_python_node", "local_sdk_driver", "self_install_uninstall"],
         "browser_bundled": False, "production_login_tested": False,
+        "runtime_cache": {"mode": "cached", "private": True, "retained_builds": 2, "native_guard": True},
     }
     (payload / "build-info-arm64.json").write_text(json.dumps(info, indent=2, sort_keys=True) + "\n")
     for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):

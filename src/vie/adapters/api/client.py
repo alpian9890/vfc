@@ -1,7 +1,8 @@
 """Bounded HTTPS GET transport and conservative Vie Faucet response mapping."""
 
-from dataclasses import replace
 from decimal import Decimal, InvalidOperation
+import errno
+import http.client
 import json
 import os
 import random
@@ -10,8 +11,8 @@ import ssl
 import time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
+from urllib.parse import urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler
 
 from vie.core.useragents import effective_user_agent
 from vie.adapters.storage.config import Config, validate_ua
@@ -19,6 +20,8 @@ from vie.adapters.storage.session import validate_token
 from vie.core.errors import AppError, ExitCode
 from vie.core.models import Session, UserIdentity
 from vie.core.deadlines import OperationTimeout, deadline
+from vie.core.telemetry import NetworkUsage
+from vie.adapters.api.transport import OpenerTransport, PersistentTransport
 
 
 def contract_error() -> AppError:
@@ -86,77 +89,150 @@ def money(value: object) -> str | None:
 
 
 class VieApiClient:
-    def __init__(self, config: Config, *, origin: str = "https://viefaucet.com", opener=None, clock=time.monotonic, sleep=time.sleep):
-        if urlsplit(origin).scheme != "https" or urlsplit(origin).path:
-            raise ValueError("API origin must be HTTPS without a path")
+    def __init__(self, config: Config, *, origin: str = "https://viefaucet.com", opener=None,
+                 transport=None, usage=None, environ=None, clock=time.monotonic, sleep=time.sleep):
+        parsed = urlsplit(origin)
+        if (parsed.scheme != "https" or not parsed.hostname or parsed.path or parsed.query
+                or parsed.fragment or parsed.username is not None or parsed.password is not None):
+            raise ValueError("API origin must be HTTPS without credentials or a path")
         self.config, self.origin, self.clock, self.sleep = config, origin, clock, sleep
-        self.opener = opener or build_opener(SameOriginRedirect(origin), HTTPSHandler(context=ssl.create_default_context()))
+        self.usage = usage if usage is not None else NetworkUsage(clock=clock)
+        self.opener = opener
+        self.transport = transport or (OpenerTransport(origin, config, self.usage, opener, clock=clock) if opener is not None else
+                                       PersistentTransport(origin, config, self.usage, environ=environ, clock=clock))
+        self._dashboard_stop = None
+        self._timezone = config.timezone or local_timezone()
+
+    def close(self):
+        self.transport.close()
 
     def get(self, path: str, session: Session | None = None) -> dict:
-        try:
-            with deadline(self.config.http_timeout):
-                return self._get(path, session)
-        except TimeoutError:
-            raise AppError("network_timeout", "Deadline request API terlampaui; sesi dipertahankan.", ExitCode.NETWORK) from None
-
-    def _get(self, path: str, session: Session | None = None) -> dict:
-        if not path.startswith("/api/") or any(c in path for c in ("\r", "\n", "#", "?")):
+        if not path.startswith("/api/") or any(c in path for c in ("\r", "\n", "#", "?")) or any(ord(c) < 33 or ord(c) > 126 for c in path):
             raise ValueError("Only fixed API paths are allowed")
+        if isinstance(self.transport, (PersistentTransport, OpenerTransport)):
+            self.transport.config = self.config
+            if isinstance(self.transport, PersistentTransport):
+                self.transport.resolver.config = self.config
+        stop = self.clock() + self.config.http_timeout
+        if self._dashboard_stop is not None:
+            stop = min(stop, self._dashboard_stop)
+        remaining = stop - self.clock()
+        if remaining <= 0:
+            raise AppError("dashboard_timeout", "Deadline total dashboard habis; endpoint berikutnya tidak dikirim.", ExitCode.NETWORK)
+        try:
+            with deadline(remaining):
+                return self._get(path, session, stop)
+        except TimeoutError:
+            raise AppError("network_timeout", f"Deadline GET {path} terlampaui; sesi dipertahankan.", ExitCode.NETWORK) from None
+
+    def _get(self, path, session, stop):
         headers = {"Accept": "application/json", "User-Agent": effective_user_agent(self.config.user_agent),
-                   "vie-version": "1.1.0", "tz": self.config.timezone or local_timezone(), "Accept-Encoding": "identity"}
+                   "vie-version": "1.1.0", "tz": self._timezone, "Accept-Encoding": "gzip, deflate"}
         validate_ua(headers["User-Agent"])
         if session:
             headers["Authorization"] = f"Bearer {validate_token(session.access_token)}"
-        deadline = self.clock() + self.config.http_timeout
-        for attempt in range(3):
-            remaining = deadline - self.clock()
-            if remaining <= 0:
+        self.usage.logical()
+        target = path
+        last_error = None
+        for attempt in range(1, 4):
+            if self.clock() >= stop:
                 break
-            retry_delay = min(0.25 * (2 ** attempt) + random.uniform(0, 0.1), remaining)
+            metric = self.usage.begin(urlsplit(target).path, attempt)
+            retry_delay = 0.0
+            failure_code = None
+            redirect = False
             try:
-                with self.opener.open(Request(self.origin + path, headers=headers), timeout=remaining) as response:
-                    chunks, size = [], 0
-                    while True:
-                        if self.clock() > deadline:
-                            raise TimeoutError
-                        chunk = response.read(min(65536, self.config.max_response_bytes + 1 - size))
-                        if not chunk:
-                            break
-                        chunks.append(chunk)
-                        size += len(chunk)
-                        if size > self.config.max_response_bytes:
-                            raise AppError("response_too_large", "Response API melebihi batas ukuran.", ExitCode.NETWORK)
-                    raw = b"".join(chunks)
+                response = self.transport.fetch(target, headers, stop, metric)
+                status = response.status
+                if status in {301, 302, 303, 307, 308}:
+                    location = response.headers.get("Location", "")
+                    try:
+                        selected = urlsplit(urljoin(self.origin + target, location))
+                        selected_port = selected.port or 443
+                    except ValueError:
+                        raise AppError("foreign_redirect", "Redirect API memuat URL/port yang tidak valid.", ExitCode.NETWORK) from None
+                    expected = urlsplit(self.origin)
+                    if (not location or selected.scheme != "https" or selected.hostname != expected.hostname
+                            or selected_port != (expected.port or 443) or selected.username is not None
+                            or selected.password is not None or not selected.path.startswith("/api/") or selected.fragment):
+                        raise AppError("foreign_redirect", "Redirect API di luar origin/path HTTPS yang diizinkan ditolak sebelum token diteruskan.", ExitCode.NETWORK)
+                    target = selected.path + ("?" + selected.query if selected.query else "")
+                    if any(ord(c) < 33 or ord(c) > 126 for c in target):
+                        raise AppError("foreign_redirect", "Redirect API memuat karakter URL yang tidak valid.", ExitCode.NETWORK)
+                    redirect = True
+                elif status == 401:
+                    raise AppError("session_invalid", "Sesi ditolak API (HTTP 401); jalankan vie login.", ExitCode.AUTHENTICATION)
+                elif status in {429, 500, 502, 503, 504}:
+                    failure_code = "http_rate_limited" if status == 429 else "http_unavailable"
+                    last_error = AppError(failure_code, f"GET {path} menerima HTTP {status}; batas retry/deadline tercapai, sesi dipertahankan.", ExitCode.NETWORK)
+                    retry_delay = min(0.25 * 2 ** (attempt - 1) + random.uniform(0, 0.1), max(0.0, stop - self.clock()))
+                    retry_after = response.headers.get("Retry-After", "")
+                    if retry_after.isdigit():
+                        retry_delay = max(retry_delay, int(retry_after))
+                elif not 200 <= status < 300:
+                    raise AppError("http_error", f"GET {path} ditolak API (HTTP {status}); sesi dipertahankan.", ExitCode.NETWORK)
+                else:
+                    raw = response.body
                     if raw.lstrip().startswith(b"<"):
-                        raise AppError("service_challenge", "Layanan mengembalikan HTML/challenge. Tidak ada sesi yang dihapus.", ExitCode.NETWORK)
+                        raise AppError("service_challenge", "API mengembalikan HTML/challenge; sesi dipertahankan.", ExitCode.NETWORK)
                     try:
                         value = json.loads(raw, parse_float=Decimal, parse_constant=lambda value: (_ for _ in ()).throw(ValueError()))
                     except (ValueError, UnicodeDecodeError):
                         raise contract_error() from None
-                    return object_body(value)
-            except OperationTimeout:
+                    result = object_body(value)
+                    metric.phase = "complete"
+                    return result
+            except KeyboardInterrupt:
+                failure_code = "interrupted"
                 raise
-            except HTTPError as error:
-                status = error.code
-                retry_after = error.headers.get("Retry-After", "") if error.headers else ""
-                error.close()
-                if status == 401:
-                    raise AppError("session_invalid", "Sesi tidak valid; jalankan vie login.", ExitCode.AUTHENTICATION) from None
-                if status not in {429, 500, 502, 503, 504}:
-                    raise AppError("http_error", f"API menolak request (HTTP {status}); sesi dipertahankan.", ExitCode.NETWORK) from None
-                if retry_after.isdigit():
-                    retry_delay = max(retry_delay, int(retry_after))
-            except (URLError, TimeoutError, socket.timeout, ConnectionError, OSError):
-                pass
-            if attempt == 2 or retry_delay >= deadline - self.clock():
+            except OperationTimeout:
+                failure_code = "network_timeout"
+                raise
+            except AppError as error:
+                failure_code = error.code
+                raise
+            except ssl.SSLCertVerificationError:
+                failure_code = "tls_verification_failed"
+                raise AppError(failure_code, f"Verifikasi sertifikat/hostname TLS untuk GET {path} gagal; koneksi dihentikan.", ExitCode.NETWORK) from None
+            except ssl.SSLError:
+                failure_code = "tls_handshake_failed"
+                raise AppError(failure_code, f"Handshake/protokol TLS untuk GET {path} gagal pada tahap {metric.phase}; verifikasi TLS tetap aktif.", ExitCode.NETWORK) from None
+            except (URLError, TimeoutError, ConnectionError, OSError, http.client.HTTPException) as error:
+                if isinstance(error, socket.gaierror):
+                    failure_code, cause = "network_dns", "resolusi DNS gagal"
+                elif isinstance(error, TimeoutError):
+                    failure_code, cause = "network_timeout", "operasi melewati batas waktu"
+                elif isinstance(error, http.client.HTTPException):
+                    failure_code, cause = "network_protocol", "koneksi ditutup atau respons HTTP tidak lengkap/valid"
+                else:
+                    number = getattr(error, "errno", None)
+                    symbol = errno.errorcode.get(number, "network_error")
+                    failure_code, cause = "network_connection", symbol
+                last_error = AppError(failure_code, f"GET {path} gagal pada tahap {metric.phase}: {cause}; sesi dipertahankan.", ExitCode.NETWORK)
+                if not (metric.reused and isinstance(error, (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError))):
+                    retry_delay = 0.25 * 2 ** (attempt - 1) + random.uniform(0, 0.1)
+            finally:
+                self.usage.finish(metric, failure_code)
+            if redirect:
+                if attempt == 3:
+                    raise AppError("redirect_limit", "Batas tiga transmisi/redirect GET tercapai.", ExitCode.NETWORK)
+                continue
+            if attempt == 3 or retry_delay >= stop - self.clock():
                 break
-            self.sleep(retry_delay)
-        raise AppError("network_unavailable", "Request API gagal/timeout/rate-limited; sesi dipertahankan. Coba kembali nanti.", ExitCode.NETWORK)
+            self.usage.retry(metric, retry_delay, self.sleep)
+        raise last_error or AppError("network_timeout", f"Deadline GET {path} habis sebelum respons selesai.", ExitCode.NETWORK)
 
     def verify_session(self, session: Session) -> UserIdentity:
         return identity_from(self.get("/api/user/me", session))
 
     def dashboard(self, session: Session) -> tuple[dict[str, object], tuple[str, ...]]:
+        self._dashboard_stop = self.clock() + self.config.dashboard_timeout
+        try:
+            return self._dashboard(session)
+        finally:
+            self._dashboard_stop = None
+
+    def _dashboard(self, session: Session) -> tuple[dict[str, object], tuple[str, ...]]:
         profile = self.get("/api/user/me", session)
         identity = identity_from(profile)
         body = profile.get("user", profile)

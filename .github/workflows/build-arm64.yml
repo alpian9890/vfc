@@ -65,6 +65,8 @@ jobs:
         run: python -B tools/build.py onefile
       - name: Check onefile and self-install
         run: python -B tools/smoke_binary.py build/arm64/vie-arm64
+      - name: Check runtime cache security and warm startup
+        run: python -B tools/smoke_runtime_cache.py build/arm64/vie-arm64
       - name: Check minimal Ubuntu without Python or Node
         run: |
           docker run --rm --network none \

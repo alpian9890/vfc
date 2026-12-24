@@ -1,5 +1,31 @@
 # Snapshot verifikasi source — 2026-12-24
 
+## HTTP, progres, dan startup — 0.1.0.dev6
+
+Pemilik akun mengonfirmasi login dan dashboard produksi pada dev5 sebelum revisi
+performa ini. Validasi source dev6 pada 2026-12-24 menjalankan **151 tes: 149
+lulus, 2 skip**, tanpa kegagalan. Skip adalah UID privileged pada Ubuntu native
+dan probe SDK yang memerlukan dependency distribusi; keduanya diperiksa di CI.
+
+Tes tambahan memakai server TLS loopback dengan sertifikat sementara. Empat
+request memakai satu koneksi, tiga berikutnya reuse. Cakupan meliputi kompresi,
+verifikasi TLS, stale reconnect, respons parsial, batas dekompresi, redirect,
+retry/counter, IPv4/IPv6, proxy, deadline dashboard, Ctrl-C, JSON/quiet, serta
+retensi cache yang melewati direktori unmanaged/symlink/build aktif.
+
+Sampel read-only memakai sesi yang sudah ada, tanpa browser atau login ulang:
+
+| Sampel lokal | HTTP | Transmisi | Body encoded |
+|---|---:|---:|---:|
+| Baseline dev5 | 6,153 s | 4 koneksi IPv6 | 6.499 byte |
+| Source dev6 | 1,627 s | 1 koneksi IPv4, 3 reuse | 2.006 byte |
+
+Semua endpoint pada kedua sampel menghasilkan HTTP 200. Ukuran respons dinamis
+sedikit berbeda. Ini masing-masing satu sampel jaringan, bukan jaminan speedup;
+waktu proses mencakup overhead lain. Bukti build/cache native dan upgrade akan
+ditambahkan setelah workflow selesai. Detail metrik ada di
+[performance.md](performance.md). Bagian berikut menyimpan riwayat verifikasi.
+
 Versi source: `0.1.0.dev1`. Snapshot awal ini dibuat sebelum commit/build; HEAD saat itu
 `d9d3398` (Initial commit), sedangkan implementasi berada pada perubahan lokal.
 

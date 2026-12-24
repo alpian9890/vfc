@@ -27,7 +27,7 @@ login; pembacaan dashboard selanjutnya memakai HTTP client.
 | Dependency | Stdlib diprioritaskan, bukan aturan mutlak; tambahan harus mempunyai manfaat terukur |
 | Login | Adapter memakai SDK Python resmi `cloakbrowser` sebagai antarmuka langsung |
 | Playwright | Dependency transitif SDK; bukan integrasi browser kedua dalam layanan aplikasi |
-| HTTP dashboard | Awalnya `urllib` dan `ssl`; perubahan library harus mempunyai alasan nyata |
+| HTTP dashboard | Stdlib `http.client`/`ssl`, koneksi persisten, IPv4-first/fallback IPv6, gzip/deflate, progres dan metrik transfer |
 | Konfigurasi | `tomllib` untuk baca, `tomlkit` untuk perubahan yang mempertahankan isi konfigurasi |
 | Packaging | Nuitka onefile; runtime Python dan kebutuhan SDK/driver yang diperlukan dibundel |
 | Browser | CloakBrowser merupakan instalasi eksternal dari kanal resmi vendor |
@@ -185,7 +185,7 @@ CLI -> command handler -> layanan aplikasi -> adapter API / browser / storage
 |---|---|---|
 | CLI | `argparse` | Kebutuhan MVP tercakup stdlib |
 | Model, file, JSON, waktu, proses, log | Stdlib | Menekan dependency langsung |
-| HTTP API | `urllib`, `ssl`, cookie handling stdlib bila diperlukan | Validasi TLS wajib; kebutuhan transport dibuktikan C2 |
+| HTTP API | `http.client`, `ssl`, `socket`, `zlib`; helper proxy stdlib | Keep-alive, TLS hostname/SNI, kompresi terbatas, deadline/retry terukur |
 | Baca konfigurasi | `tomllib` | Baseline Python 3.12 |
 | Edit konfigurasi | `tomlkit` | Mempertahankan key lain dan format, menghindari serializer TOML parsial |
 | Browser | SDK resmi `cloakbrowser` | Memakai lifecycle dan API vendor yang dipelihara |
@@ -521,7 +521,7 @@ browser. Nilai custom tunduk pada validasi §4.4.
 ### 5.4 `vie dashboard`
 
 ```text
-vie dashboard [--json]
+vie dashboard [--json] [--ipv4 | --ipv6] [--no-spinner] [--quiet]
 ```
 
 - Satu snapshot per pemanggilan; `--refresh` ditunda sampai ada kebutuhan polling
@@ -533,6 +533,15 @@ vie dashboard [--json]
   berubah: exit 17. Sesi tidak dihapus karena kegagalan transport.
 - Tampilan terminal ASCII, toleran terhadap terminal sempit dan field opsional.
 - Tidak memulai browser/driver, login otomatis, atau mengambil ulang token.
+- Menampilkan elapsed time dan estimasi IN/OUT per transmisi serta ringkasan
+  command di stderr. JSON tetap bersih dan memuat `data.network`.
+- IPv4-first berlaku lokal pada transport API, dengan fallback IPv6 bila gagal;
+  flag keluarga IP merupakan override command, tanpa mengubah config/browser.
+- Data usage mencakup estimasi header HTTP dan body encoded, termasuk kegagalan
+  parsial/retry; overhead DNS/TLS/TCP/IP dan retransmisi tidak diklaim terhitung.
+- Payload onefile boleh memakai cache runtime privat per user/build, dengan
+  guard native sebelum eksekusi, lease proses, retensi build saat ini dan satu rollback,
+  dan pengujian upgrade/concurrency di CI. Distribusi tetap satu binary.
 
 Layout minimum:
 
