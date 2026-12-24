@@ -263,7 +263,9 @@ def doctor(request: CommandRequest, runtime: Runtime) -> CommandResult:
             runtime.browser().check_driver()
             report("driver_runtime", "login", "OK", "Transport driver lokal berhasil dimulai dan ditutup; browser tidak dibuka.")
             checks[-1]["evidence"] = "explicit_driver"
-        except (AppError, OSError):
+        except AppError as error:
+            report("driver_runtime", "login", "FAIL", error.message, "Periksa kelengkapan distribusi dan arsitektur driver.")
+        except OSError:
             report("driver_runtime", "login", "FAIL", "SDK/driver lokal gagal dijalankan.", "Periksa kelengkapan distribusi dan arsitektur driver.")
     else:
         report("driver_runtime", "login", "not_checked", "Gunakan --check-driver untuk pemeriksaan lokal tanpa browser.")

@@ -13,6 +13,7 @@ import re
 import shutil
 import stat
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -148,8 +149,10 @@ class CloakBrowserProvider:
     def sdk(self):
         try:
             return importlib.import_module("cloakbrowser")
-        except ImportError:
-            raise file_error("SDK CloakBrowser belum terpasang. Pasang requirements/browser.txt; ini dependency source, bukan tool build.") from None
+        except ImportError as error:
+            missing = getattr(error, "name", None)
+            module = f" ({missing})" if isinstance(missing, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]{0,120}", missing) else ""
+            raise file_error(f"Dependency SDK CloakBrowser tidak dapat diimpor{module}. Pasang requirements/browser.txt untuk source atau periksa kelengkapan artifact.") from None
 
     @contextmanager
     def sdk_environment(self, binary: Path | None):
@@ -256,15 +259,33 @@ class CloakBrowserProvider:
 
     def check_driver(self) -> None:
         """Start the SDK's local Node transport; no browser or license is needed."""
+        phase = "node"
         try:
             with quiet_sdk(), deadline(self.config.launch_timeout):
+                node = driver_binary()
+                validate_elf(node)
+                probe = subprocess.run([str(node), "--version"], stdin=subprocess.DEVNULL,
+                                       capture_output=True, timeout=min(10, self.config.launch_timeout), check=False)
+                if probe.returncode:
+                    missing = re.search(rb"error while loading shared libraries: ([A-Za-z0-9_.+-]{1,100}):", probe.stderr[:8192])
+                    detail = f" Library OS belum tersedia: {missing.group(1).decode('ascii')}." if missing else ""
+                    raise AppError("driver_start_failed", f"Executable Node gagal dimulai (exit {probe.returncode}).{detail}", ExitCode.BROWSER)
+                phase = "sdk"
                 self.sdk()
+                phase = "transport"
                 api = importlib.import_module("playwright.sync_api")
                 with api.sync_playwright() as driver:
                     if driver.chromium.name != "chromium":
                         raise ValueError("Unexpected driver response")
+        except AppError:
+            raise
         except Exception as error:
-            raise sdk_failure(error) from None
+            kind = type(error).__name__
+            if not re.fullmatch(r"[A-Za-z_]{1,80}", kind):
+                kind = "Error"
+            missing = Path(error.filename).name if isinstance(error, FileNotFoundError) and error.filename else None
+            detail = f" File runtime belum tersedia: {missing}." if missing in {"cacert.pem", "ca-certificates.crt", "openssl.cnf", "node", "cli.js"} else ""
+            raise AppError("driver_probe_failed", f"Pemeriksaan driver gagal pada tahap {phase} ({kind}).{detail}", ExitCode.BROWSER) from None
 
     def check_launch(self, override=None) -> dict[str, object]:
         with self.context(override=override, temporary=True) as context:

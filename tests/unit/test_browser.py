@@ -96,11 +96,27 @@ class BrowserTests(IsolatedTest):
         manager.__exit__ = Mock(return_value=False)
         driver = manager.__enter__.return_value
         driver.chromium.name = "chromium"
-        with patch.object(provider, "sdk") as sdk, patch("vie.adapters.browser.provider.importlib.import_module", return_value=api):
+        with (
+            patch.object(provider, "sdk") as sdk,
+            patch("vie.adapters.browser.provider.driver_binary", return_value=self.elf()),
+            patch("vie.adapters.browser.provider.subprocess.run", return_value=Mock(returncode=0)),
+            patch("vie.adapters.browser.provider.importlib.import_module", return_value=api),
+        ):
             provider.check_driver()
         sdk.assert_called_once()
         manager.__exit__.assert_called_once()
         driver.chromium.launch.assert_not_called()
+
+    def test_driver_probe_reports_missing_library_without_private_path(self):
+        provider = self.provider()
+        result = Mock(returncode=127, stderr=b"/private/synthetic-key/node: error while loading shared libraries: libatomic.so.1: cannot open shared object file")
+        with patch("vie.adapters.browser.provider.driver_binary", return_value=self.elf()), patch("vie.adapters.browser.provider.subprocess.run", return_value=result), patch.object(provider, "sdk") as sdk:
+            with self.assertRaises(AppError) as raised:
+                provider.check_driver()
+        self.assertEqual(raised.exception.code, "driver_start_failed")
+        self.assertIn("libatomic.so.1", raised.exception.message)
+        self.assertNotIn("synthetic-key", raised.exception.message)
+        sdk.assert_not_called()
 
     def test_license_network_failure_is_distinct_from_rejected_key(self):
         error_type = type("CloakBrowserLicenseError", (Exception,), {})
