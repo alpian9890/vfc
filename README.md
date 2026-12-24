@@ -105,8 +105,9 @@ Snapshot verifikasi source terakhir ada di [docs/test-results.md](docs/test-resu
 
 - Build binary hanya di GitHub Actions. Workflow saat ini khusus testing ARM64;
   build amd64 dan publikasi release masih menyusul.
-- SDK/browser nyata belum dipasang pada mesin lokal pengerjaan. Hanya wheel
-  TOML Kit 37 KB disiapkan di `/tmp` untuk uji source, tanpa build paket.
+- Mesin lokal dipakai untuk edit, tes source, serta uji binary hasil CI;
+  toolchain build tidak dipasang. Dependency source kecil TOML Kit disiapkan
+  dari wheel di `/tmp`, tanpa build paket.
 - Unit/integration test tidak membuktikan seluruh variasi DOM Google atau schema
   backend produksi; kegagalan yang belum dikenali berhenti dengan exit code jelas.
 - Workflow menguji driver tanpa membuka browser dan tanpa akun/key produksi.

@@ -159,5 +159,29 @@ stabil sebelum pertanyaan persetujuan ditampilkan.
 - Pemeriksaan whitespace serta help/version source lulus.
 
 Pengujian ini memakai Page sintetis dan belum membuktikan login akun Google
-hingga callback/API. Build ARM64 dan upgrade lokal dilakukan sesudah commit
-melalui GitHub Actions; hasilnya dicatat setelah workflow selesai.
+hingga callback/API.
+
+Hasil build dan upgrade:
+
+- [Run 51627089495](https://github.com/alpian9890/vfc/actions/runs/51627089495): **success**.
+- Commit artifact: `53aef51f26f2f8370318832452fa564947244cb9`.
+- Suite CI menjalankan 91 tes; pemeriksaan pergantian UID juga lulus pada langkah
+  root terpisah di Ubuntu native.
+- Standalone, SDK/driver, onefile/self-install, dan Ubuntu minimal tanpa
+  Python/Node terpisah lulus.
+- Binary: 48.892.632 byte; SHA-256
+  `f818e7d389a322953c21d90f13cdd9d3fccf0b75979a4605e733e2f4cbf07689`.
+- Unduhan diverifikasi terhadap checksum, ELF ARM64, commit, run ID, dan versi
+  pada build-info; `/usr/local/bin/vie` kini menampilkan `vie 0.1.0.dev4`.
+- Hash config/session dan seluruh nilai env yang sudah ada tetap sama setelah
+  upgrade. UA efektif saat pemeriksaan memakai auto Android/Chrome Stable;
+  HTTP UA dan Browser UA identik.
+- `doctor --check-driver --json`: exit **0**; manifest/checksum dan transport
+  driver lulus.
+- `doctor --launch-browser --no-browser-sandbox --json`: exit **0**; browser
+  headless membuka `about:blank` memakai profil sementara dan ditutup. UA
+  `navigator.userAgent` sama dengan HTTP UA.
+
+Build hanya di GitHub Actions; mesin lokal mengunduh dan memasang hasilnya tanpa
+toolchain build. Shortcut `dist/vie-arm64` menunjuk artifact dev4. Pengguna
+melanjutkan uji login akun sendiri, termasuk callback serta verifikasi API.
