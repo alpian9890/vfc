@@ -15,7 +15,14 @@ esac
 cd /tmp
 /tmp/vie-arm64 login --help >/dev/null
 /tmp/vie-arm64 install --prefix /opt/vie-test --no-env
-/opt/vie-test/bin/vie doctor --check-driver --json > /tmp/doctor.json
+if /opt/vie-test/bin/vie doctor --check-driver --json > /tmp/doctor.json; then
+    :
+else
+    doctor_status=$?
+    cat /tmp/doctor.json
+    ldconfig -p
+    exit "$doctor_status"
+fi
 # Require these successful checks; warning-only OS browser libraries are expected.
 tr -d '\n ' < /tmp/doctor.json > /tmp/doctor-compact.json
 grep -q '"name":"driver_runtime","capability":"login","status":"OK"' /tmp/doctor-compact.json
