@@ -4,13 +4,17 @@ set -eu
 test "$(uname -m)" = aarch64
 ! command -v python3
 ! command -v node
-case "$(/artifact/vie-arm64 --version)" in
+# A bind mount retains the host runner UID. A root self-install must use a
+# root-owned copy, just as extracting the downloaded archive as root would.
+cp /artifact/vie-arm64 /tmp/vie-arm64
+chmod 755 /tmp/vie-arm64
+case "$(/tmp/vie-arm64 --version)" in
     'vie '[0-9]*) ;;
     *) exit 1 ;;
 esac
 cd /tmp
-/artifact/vie-arm64 login --help >/dev/null
-/artifact/vie-arm64 install --prefix /opt/vie-test --no-env
+/tmp/vie-arm64 login --help >/dev/null
+/tmp/vie-arm64 install --prefix /opt/vie-test --no-env
 /opt/vie-test/bin/vie doctor --check-driver --json > /tmp/doctor.json
 # Require these successful checks; warning-only OS browser libraries are expected.
 tr -d '\n ' < /tmp/doctor.json > /tmp/doctor-compact.json
