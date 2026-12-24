@@ -13,18 +13,17 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
-from urllib.parse import urlsplit
 
 from vie.adapters.storage.config import Config
+from vie.adapters.browser.auth import LoginFlow, google_consent_page, trusted_auth_origin
 from vie.adapters.browser.binaries import validate_elf
+from vie.adapters.browser.diagnostics import BrowserDiagnostics, browser_failure, exception_name
 from vie.adapters.storage.environment import Environment
 from vie.adapters.storage.files import atomic_write, ensure_dir, file_error, file_lock, kernel_identity
 from vie.adapters.storage.paths import StatePaths
-from vie.adapters.storage.session import parse_expiry, validate_token
 from vie.core.deadlines import deadline
 from vie.core.errors import AppError, ExitCode
-from vie.core.models import Session, UserIdentity
+from vie.core.models import Session
 from vie.core.useragents import effective_user_agent
 from vie.presentation.prompts import Terminal
 
@@ -60,28 +59,10 @@ def sdk_failure(error: Exception, *, provisioning: bool = False) -> AppError:
         return AppError("license_rejected", "Vendor menolak key/entitlement atau batas sesi; periksa license Anda.", ExitCode.CONFIGURATION)
     if name == "BinaryVerificationError":
         return AppError("browser_verification", "Verifikasi keaslian/integritas browser gagal; unduhan tidak dipakai.", ExitCode.BROWSER)
-    return AppError("browser_provision_failed" if provisioning else "browser_failed",
-                    "Provisioning vendor gagal; periksa jaringan, key, dan disk." if provisioning else
-                    "Browser/driver gagal; periksa library OS, sandbox, key, dan profil yang sedang dipakai melalui vie doctor --launch-browser.", ExitCode.BROWSER)
-
-
-def trusted_auth_origin(url: str, host: str) -> bool:
-    try:
-        parsed = urlsplit(url)
-        return (parsed.scheme == "https" and parsed.hostname == host and parsed.port in {None, 443}
-                and parsed.username is None and parsed.password is None)
-    except ValueError:
-        return False
-
-
-def google_consent_page(url: str, text: str) -> bool:
-    # OAuth query parameters (including nested continue URLs) describe the
-    # eventual request, not the page Google is currently displaying.
-    path = urlsplit(url).path.lower().rstrip("/")
-    if re.search(r"/(?:identifier|pwd|challenge|accountchooser)(?:/|$)", path):
-        return False
-    return (path in {"/signin/oauth/consent", "/o/oauth2/consent", "/o/oauth2/v2/consent"}
-            or any(value in text for value in ("wants access to", "wants to access", "ingin mengakses")))
+    failure = browser_failure(error, launch=True)
+    if provisioning:
+        return AppError("browser_provision_failed", f"Provisioning browser gagal ({exception_name(error)}): {failure.message}", failure.exit_code)
+    return AppError(failure.code, f"{failure.message} [jenis={exception_name(error)}]", failure.exit_code)
 
 
 class CloakBrowserProvider:
@@ -200,9 +181,10 @@ class CloakBrowserProvider:
                             try:
                                 with deadline(5), quiet_sdk():
                                     context.close()
-                            except Exception:
+                            except Exception as error:
                                 if not already_failing:
-                                    raise
+                                    failure = browser_failure(error)
+                                    raise AppError("browser_close_failed", f"Penutupan context browser gagal ({exception_name(error)}): {failure.message}", ExitCode.BROWSER) from None
         except AppError:
             raise
         except TimeoutError:
@@ -210,7 +192,7 @@ class CloakBrowserProvider:
                 raise
             raise AppError("browser_timeout", "Launch browser melewati deadline.", ExitCode.BROWSER) from None
         except Exception as error:
-            raise sdk_failure(error) from None
+            raise (sdk_failure(error) if context is None else browser_failure(error)) from None
         finally:
             os.umask(old_umask)
             if temporary_dir:
@@ -256,208 +238,37 @@ class CloakBrowserProvider:
         return {"headless": True, "user_agent": ua, "launch": "OK"}
 
     def login(self, *, timeout_seconds: int, email: str | None = None, password_stdin: bool = False,
-              override=None, profile: Path | None = None, screenshot_on_fail: bool = False, sandbox: bool = True) -> Session:
+              override=None, profile: Path | None = None, screenshot_on_fail: bool = False,
+              sandbox: bool = True, debug: bool = False) -> Session:
+        diagnostics = BrowserDiagnostics(self.paths, self.config, self.terminal, debug=debug, screenshot=screenshot_on_fail)
+        reported = False
         try:
             with deadline(timeout_seconds):
                 with self.context(override=override, profile=profile, sandbox=sandbox) as context:
                     page = context.pages[0] if context.pages else context.new_page()
+                    diagnostics.at("viefaucet_login", "prepare_login_page", page)
                     try:
-                        return self._login_pages(page, timeout_seconds, email, password_stdin)
-                    except (AppError, TimeoutError):
-                        if screenshot_on_fail:
-                            self._diagnostic(page)
-                        raise
-        except TimeoutError:
-            raise AppError("verification_timeout", "Deadline login/verifikasi terlampaui; profil dan sesi lama dipertahankan.", ExitCode.VERIFICATION) from None
+                        candidate = self._login_pages(page, timeout_seconds, email, password_stdin,
+                                                      context=context, diagnostics=diagnostics)
+                    except (Exception, KeyboardInterrupt) as error:
+                        diagnostics.record(error)
+                        reported = True
+                        if isinstance(error, KeyboardInterrupt):
+                            raise
+                        if isinstance(error, TimeoutError):
+                            failure = AppError("verification_timeout", "Deadline login/verifikasi terlampaui; sesi yang belum diverifikasi tidak disimpan.", ExitCode.VERIFICATION)
+                            raise diagnostics.annotate(failure) from None
+                        raise diagnostics.annotate(error) from None
+                    diagnostics.at("browser_cleanup", "close_context")
+                    return candidate
+        except (Exception, KeyboardInterrupt) as error:
+            if not reported:
+                diagnostics.record(error)
+                if not isinstance(error, KeyboardInterrupt):
+                    raise diagnostics.annotate(error) from None
+            raise
 
-    def _login_pages(self, page, timeout_seconds: int, email: str | None, password_stdin: bool) -> Session:
-        stop = time.monotonic() + timeout_seconds
-        page.set_default_timeout(1000)
-        page.goto("https://viefaucet.com/login", wait_until="domcontentloaded", timeout=min(timeout_seconds, 30) * 1000)
-        if trusted_auth_origin(page.url, "viefaucet.com"):
-            # This path is reached only when a fresh browser login is required.
-            # Do not accept an old token left in the persistent SPA profile.
-            page.evaluate("localStorage.removeItem('auth_token'); localStorage.removeItem('auth_token_expired_at');")
-        email_sent = password_sent = started = False
-        consent_view = None
-        pending_consent_view = None
-        bootstrap_waits = 0
-        otp_count = 0
-        otp_sent_at = 0.0
-        last_status = ""
-        last_status_at = 0.0
-        unknown_since = None
-        password = None
-        while time.monotonic() < stop:
-            host = urlsplit(page.url).hostname
-            if not trusted_auth_origin(page.url, host) or host not in {"viefaucet.com", "accounts.google.com"}:
-                raise AppError("auth_origin_unknown", "Origin autentikasi harus HTTPS pada host/port yang diizinkan; input tidak dikirim.", ExitCode.VERIFICATION)
-            if host == "viefaucet.com":
-                material = page.evaluate("({token: localStorage.getItem('auth_token'), expiry: localStorage.getItem('auth_token_expired_at')})")
-                if started and isinstance(material, dict) and material.get("token"):
-                    token = validate_token(material["token"])
-                    try:
-                        expiry = parse_expiry(material.get("expiry"))
-                    except (ValueError, TypeError):
-                        expiry = None  # numeric expiry unit is not guessed
-                    return Session(token, UserIdentity("pending-verification", email=email), expiry, page.evaluate("navigator.userAgent"))
-                if not started:
-                    # Prefer the SPA control, so its own interceptors/fingerprint
-                    # context participate in the normal login bootstrap.
-                    google_control = page.get_by_role("button", name=re.compile("Google", re.I)).first
-                    if not google_control.count():
-                        google_control = page.get_by_role("link", name=re.compile("Google", re.I)).first
-                    if google_control.count():
-                        google_control.click()
-                        started = True
-                        continue
-                    if bootstrap_waits < 2:
-                        bootstrap_waits += 1
-                        page.wait_for_timeout(1500)
-                        continue
-                    # Keep bootstrap request and cookies in the browser's own origin.
-                    response = page.evaluate("""async () => {
-                        try {
-                            const r = await fetch('/api/auth/login/google?redirectTo=/app/dashboard', {credentials:'same-origin'});
-                            if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) return {blocked:true};
-                            return await r.json();
-                        } catch (_) { return {blocked:true}; }
-                    }""")
-                    if isinstance(response, dict) and response.get("blocked"):
-                        raise AppError("auth_service_unavailable", "Bootstrap login gagal jaringan/challenge; profil dan sesi lama dipertahankan.", ExitCode.NETWORK)
-                    redirect = response.get("redirectUrl") if isinstance(response, dict) else None
-                    if not isinstance(redirect, str) or not trusted_auth_origin(redirect, "accounts.google.com"):
-                        raise AppError("auth_redirect_unknown", "Redirect login resmi tidak dikenali; adapter perlu diverifikasi terhadap alur layanan.", ExitCode.API_CONTRACT)
-                    page.goto(redirect, wait_until="domcontentloaded", timeout=min(timeout_seconds, 30) * 1000)
-                    started = True
-                page.wait_for_timeout(1500)
-                continue
-            if host != "accounts.google.com":
-                raise AppError("auth_origin_unknown", "Origin autentikasi tidak dikenali; kredensial tidak dikirim.", ExitCode.VERIFICATION)
-            text = page.locator("body").inner_text(timeout=1000).lower()
-            if any(value in text for value in ("wrong password", "couldn't find your google account", "account has been disabled", "sandi salah", "password salah")):
-                raise AppError("authentication_rejected", "Google menolak akun/password; tidak ada retry kredensial otomatis.", ExitCode.AUTHENTICATION)
-            if any(value in text for value in ("browser or app may not be secure", "verify you're not a robot", "use your passkey", "insert your security key")):
-                raise AppError("unsupported_verification", "Google meminta pemeriksaan yang tidak didukung headless CLI; login dihentikan.", ExitCode.VERIFICATION)
-            email_box = page.locator('input[type="email"]:visible, input[name="identifier"]:visible, input[autocomplete="username"]:visible').first
-            password_box = page.locator('input[type="password"]:visible').first
-            code_box = page.locator('input[autocomplete="one-time-code"]:visible, input[name="totpPin"]:visible, input[name="idvPin"]:visible').first
-            if not code_box.count() and any(value in text for value in ("enter the code", "verification code", "authenticator", "masukkan kode")):
-                code_box = page.locator('input[type="tel"]:visible, input[inputmode="numeric"]:visible').first
-            email_visible, password_visible = bool(email_box.count()), bool(password_box.count())
-            consent = google_consent_page(page.url, text)
-            if not consent or email_visible or password_visible:
-                pending_consent_view = None
-            handled = False
-            if email_visible and not email_sent:
-                email = email or self.terminal.ask("Email Google: ")
-                if not email or "@" not in email:
-                    raise AppError("email_required", "Email Google tidak valid.", ExitCode.USAGE)
-                email_box.fill(email)
-                page.locator("#identifierNext").click()
-                email_sent = handled = True
-            elif password_visible and not password_sent:
-                password = self.terminal.password_stdin() if password_stdin else self.terminal.ask("Password Google: ", secret=True)
-                if not password:
-                    raise AppError("password_required", "Password tidak boleh kosong.", ExitCode.USAGE)
-                password_box.fill(password)
-                password = None
-                page.locator("#passwordNext").click()
-                password_sent = handled = True
-            elif code_box.count():
-                if time.monotonic() - otp_sent_at > 3:
-                    if otp_count >= 3:
-                        raise AppError("otp_attempts", "Batas tiga input OTP tercapai.", ExitCode.VERIFICATION)
-                    code = self.terminal.ask("Kode verifikasi: ", secret=True, verification=True)
-                    code_box.fill(code)
-                    code = None
-                    button = page.locator("#totpNext, #idvPreregisteredPhoneNext, #idvAnyPhonePinNext").first
-                    if not button.count():
-                        button = page.get_by_role("button", name=re.compile(r"^(Next|Berikutnya)$", re.I)).first
-                    button.click()
-                    otp_count += 1
-                    otp_sent_at = time.monotonic()
-                handled = True
-            elif email_visible or password_visible:
-                handled = True  # pending navigation; never resubmit credentials
-            elif consent:
-                view = (urlsplit(page.url).path, text)
-                button = page.get_by_role("button", name=re.compile(r"^(Allow|Continue|Izinkan|Lanjutkan)$", re.I)).last
-                if view == consent_view:
-                    handled = True
-                elif button.count() and button.is_enabled():
-                    if len(text) > 12000:
-                        raise AppError("consent_too_long", "Informasi consent terlalu panjang untuk ditinjau lengkap pada alur CLI ini.", ExitCode.VERIFICATION)
-                    # Require the same view on consecutive polls so a partially
-                    # rendered consent page is not presented for approval.
-                    if pending_consent_view == view:
-                        self.terminal.say("Permintaan persetujuan Google untuk layanan yang sedang dibuka; tinjau akun dan akses yang diminta.")
-                        self.terminal.say(text)
-                        if not self.terminal.confirm("Setujui akses ini?", verification=True):
-                            raise AppError("consent_declined", "Persetujuan dibatalkan.", ExitCode.VERIFICATION)
-                        consent_view = view
-                        button.click()
-                    pending_consent_view = view
-                    handled = True
-                else:
-                    pending_consent_view = None
-            elif "choose an account" in text or "accountchooser" in urlsplit(page.url).path.lower():
-                email = email or self.terminal.ask("Email akun yang dipilih: ")
-                account = page.get_by_text(email, exact=True).first
-                if not account.count():
-                    raise AppError("account_chooser", "Akun yang diminta tidak tersedia pada pemilih akun.", ExitCode.VERIFICATION)
-                account.click()
-                handled = True
-            elif any(value in text for value in ("check your phone", "tap yes", "open the gmail app", "tap the number", "periksa ponsel", "ketuk ya", "ketuk angka")):
-                match = re.search(r"(?:tap|number|ketuk angka)\s+(\d{1,3})\b", text)
-                status = f"Ketuk angka {match.group(1)} di HP Anda." if match else "Selesaikan persetujuan pada HP Anda."
-                if status != last_status or time.monotonic() - last_status_at >= 15:
-                    self.terminal.say(status)
-                    last_status = status
-                    last_status_at = time.monotonic()
-                handled = True
-            elif "choose how you want to" in text or "pilih cara" in text:
-                options = []
-                for role in ("link", "button"):
-                    choices = page.get_by_role(role, name=re.compile(r"code|phone|authenticator|notification|kode|ponsel", re.I))
-                    for index in range(min(choices.count(), 8)):
-                        choice = choices.nth(index)
-                        options.append((choice, choice.inner_text(timeout=1000)))
-                if not options:
-                    raise AppError("verification_methods_unknown", "Daftar metode verifikasi belum dikenali.", ExitCode.VERIFICATION)
-                for index, (_, label) in enumerate(options, 1):
-                    self.terminal.say(f"{index}. {label[:200]}")
-                selection = self.terminal.ask("Pilih metode verifikasi: ", verification=True)
-                if not selection.isdigit() or not 1 <= int(selection) <= len(options):
-                    raise AppError("verification_choice", "Pilihan metode tidak valid.", ExitCode.VERIFICATION)
-                options[int(selection) - 1][0].click()
-                handled = True
-            if handled:
-                unknown_since = None
-            else:
-                unknown_since = unknown_since or time.monotonic()
-                # DOMContentLoaded does not guarantee Google's dynamic form is
-                # visible. Poll briefly within the overall login deadline.
-                if time.monotonic() - unknown_since > 15:
-                    if consent:
-                        raise AppError("consent_unknown", "Tombol persetujuan belum tersedia atau tidak dikenali; persetujuan tidak diminta.", ExitCode.VERIFICATION)
-                    raise AppError("unknown_challenge", "Halaman/verifikasi Google belum dikenali; tidak ada input spekulatif.", ExitCode.VERIFICATION)
-            page.wait_for_timeout(1500)
-        raise TimeoutError
-
-    def _diagnostic(self, page) -> None:
-        # Screenshot is opt-in, private, and must not override the actual login error.
-        try:
-            from vie.adapters.storage.files import ensure_dir
-            user = self.paths.user
-            ensure_dir(self.paths.logs, user.uid, user.gid)
-            directory = self.paths.logs / "diagnostics"
-            ensure_dir(directory, user.uid, user.gid)
-            image = page.screenshot(timeout=2000, full_page=False)
-            if len(image) <= min(self.config.total_max_bytes // 4, 4194304):
-                from vie.observability.logs import SafeLogger
-                with file_lock(self.paths.locks / "log.lock", user.uid, user.gid):
-                    SafeLogger(self.paths, self.config)._prune(len(image))
-                    atomic_write(directory / f"login-{time.time_ns()}.png", image, user.uid, user.gid)
-        except Exception:
-            pass
+    def _login_pages(self, page, timeout_seconds: int, email: str | None, password_stdin: bool,
+                     *, context=None, diagnostics=None) -> Session:
+        diagnostics = diagnostics or BrowserDiagnostics(self.paths, self.config, self.terminal)
+        return LoginFlow(page, self.terminal, timeout_seconds, email, password_stdin, diagnostics, context=context).run()

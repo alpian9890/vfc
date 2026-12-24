@@ -221,6 +221,24 @@ Debug aplikasi mencatat operasi/kode/durasi yang aman, bukan protokol atau isi
 kredensial. Screenshot privat dapat memuat informasi akun dan disimpan dalam
 `~/.viefaucet/logs/diagnostics`; review sendiri sebelum membagikannya.
 
+Mulai `0.1.0.dev5`, cookie Google yang masih berlaku dapat membawa alur langsung
+ke menu akun atau konfirmasi akun tanpa password. Pilih nomor akun pada menu;
+opsi akun lain hanya ditampilkan jika kontrolnya tersedia pada halaman Google.
+`--email-google` memilih email yang cocok, atau membuka kontrol akun lain bila
+akun tersebut belum tersedia. Akun cached yang berbeda tidak dipilih diam-diam.
+`--force` mengulang login Vie Faucet dan tetap mempertahankan cookie Google.
+
+Error browser mencantumkan penyebab yang dikenali, tahap, operasi, lokasi halaman
+tanpa query/fragment, dan jenis exception. Metadata aman tersimpan sebagai
+`login-<id>.json` pada mode debug. Screenshot memakai ID yang sama jika berhasil;
+jika halaman tertutup/crash atau capture gagal, CLI menyatakan screenshot tidak
+tersedia beserta kategorinya. Penangkapan ini berlangsung selama alur browser;
+verifikasi API dilanjutkan setelah browser ditutup.
+
+Uji retry login, pemilihan akun, dan navigasi lambat harus memastikan prompt
+password, klik submit, serta persetujuan tidak diulang otomatis ketika hasil
+aksi belum pasti. Kandidat sesi tetap harus lolos verifikasi API sebelum disimpan.
+
 - [ ] Login akun yang dimaksud selesai sampai callback dan verifikasi API.
 - [ ] Reuse sesi tidak membuka browser.
 - [ ] Force login benar-benar mengikuti alur browser.

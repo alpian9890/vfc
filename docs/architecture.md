@@ -1,6 +1,6 @@
 # Arsitektur implementasi source
 
-Status: `0.1.0.dev4` untuk uji manual. Packaging/driver binary C1 ARM64 sudah
+Status: `0.1.0.dev5` untuk uji manual. Packaging/driver binary C1 ARM64 sudah
 lulus CI; autentikasi produksi C2 masih menunggu uji pemilik akun. Workflow
 testing ARM64 berjalan di GitHub Actions; publikasi release dan amd64 menyusul.
 
@@ -92,6 +92,25 @@ username. Form yang masih terlihat setelah submit ditunggu tanpa mengirim ulang
 kredensial. Halaman dinamis yang belum dikenali diberi waktu hingga 15 detik,
 tetap dibatasi deadline login keseluruhan. Prompt consent hanya muncul setelah
 tombol Allow/Continue yang dikenali aktif dan teks halaman stabil pada dua poll.
+
+`adapters/browser/auth.py` menangani alur halaman dan popup OAuth. Cookie Google
+pada profil persisten dapat dipakai kembali; pemilih akun menampilkan menu CLI,
+sementara `--email-google` mengikat pilihan pada email yang cocok. Kontrol akun
+diikat ke identitas, bukan indeks baris yang bisa berubah saat rendering. Halaman
+konfirmasi akun `/signin/oauth/id` ditangani terpisah dari input kredensial.
+
+Timeout aksi menjadi 10 detik, selalu dibatasi sisa deadline login. Submit yang
+timeout diamati tanpa mengirim ulang input; bila halaman tetap sama 30 detik,
+login berhenti dengan `auth_submit_unconfirmed`. Pembacaan yang terganggu oleh
+navigasi boleh diulang; fill kredensial tidak diulang otomatis. Callback tanpa
+token dibatasi 60 detik dalam deadline keseluruhan.
+
+`adapters/browser/diagnostics.py` memetakan exception menjadi penyebab yang
+dikenali dan menyertakan tahap/operasi/halaman/jenis exception. Query, fragment,
+path dinamis, argumen proses, dan exception mentah tidak direkam. Kegagalan SDK
+ditangkap sebelum penutupan context. `--debug` menyimpan metadata JSON privat;
+`--screenshot-on-fail` mencoba PNG dan menjelaskan jika halaman sudah tertutup
+atau screenshot gagal. Semua file memakai permission dan kuota log yang sama.
 
 Penutupan context juga menghentikan driver melalui lifecycle SDK. Deadline,
 exception, dan Ctrl-C mempunyai cleanup. Perilaku ini diuji dengan SDK simulasi;

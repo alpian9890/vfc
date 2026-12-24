@@ -185,3 +185,31 @@ Hasil build dan upgrade:
 Build hanya di GitHub Actions; mesin lokal mengunduh dan memasang hasilnya tanpa
 toolchain build. Shortcut `dist/vie-arm64` menunjuk artifact dev4. Pengguna
 melanjutkan uji login akun sendiri, termasuk callback serta verifikasi API.
+
+## Transisi OAuth, akun tersimpan, dan diagnostik — 0.1.0.dev5
+
+Laporan pengguna setelah memasukkan password menunjukkan `browser_failed`
+meskipun profil sudah memperoleh cookie Google. Penanganan exception sebelumnya
+menggabungkan kegagalan navigasi/operasi dengan launch browser, dan capture PNG
+belum mencakup semua exception SDK.
+
+- Alur halaman dipisahkan ke `adapters/browser/auth.py`; klasifikasi error serta
+  penyimpanan metadata/PNG berada di `adapters/browser/diagnostics.py`.
+- Timeout submit ditangani dengan mengamati halaman tanpa mengulang kredensial;
+  popup, pemilih akun cached, akun lain, konfirmasi identitas, dan callback
+  mempunyai penanganan tersendiri.
+- Error menyertakan kode, sebab yang dikenali, tahap, operasi, lokasi halaman
+  tanpa query/fragment/data dinamis, dan jenis exception. Error SDK mentah tidak
+  dicetak. Screenshot gagal diberi alasan dan tidak mengganti error login.
+- Suite lokal: **125 tes, 123 lulus, 2 skip**. Skip memerlukan UID native dan
+  dependency SDK asli yang hanya dipasang di CI; simulasi memakai kelas error
+  SDK yang terpisah dari `TimeoutError` Python.
+- Regresi meliputi timeout setelah password sudah disubmit, larangan retry fill,
+  navigasi/context berganti, popup dan callback ke tab asal, daftar akun yang
+  berubah urutan, akun tersembunyi, akun yang diminta tidak tersedia, origin
+  berubah selama input/konfirmasi, timeout callback, serta kegagalan cleanup/PNG.
+- Help/version, parsing sintaks, dan whitespace source lulus. Tidak ada dependency
+  baru atau toolchain build yang dipasang secara lokal.
+
+Build ARM64 dan upgrade lokal dilakukan melalui hasil GitHub Actions setelah
+commit. Login Google hingga verifikasi API tetap menunggu uji pemilik akun.

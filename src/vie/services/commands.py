@@ -88,6 +88,7 @@ def _login(request: CommandRequest, runtime: Runtime, timeout: int, config) -> C
                                password_stdin=bool(request.options.get("password_stdin")),
                                override=request.options.get("browser_binary"), profile=request.options.get("profile_dir"),
                                screenshot_on_fail=bool(request.options.get("screenshot_on_fail")),
+                               debug=bool(request.options.get("debug")),
                                sandbox=not bool(request.options.get("no_browser_sandbox")))
     actual = api.verify_session(candidate)
     expected_email = request.options.get("email_google") or candidate.identity.email

@@ -44,10 +44,10 @@ class Locator:
     def is_enabled(self):
         return self.page.buttons_enabled
 
-    def fill(self, value):
+    def fill(self, value, **kwargs):
         self.page.inputs.append((self.page.phase, value))
 
-    def click(self):
+    def click(self, **kwargs):
         if self.selector == "google-control":
             self.page.phase, self.page.url = "email", "https://accounts.google.com/fixture"
             return
@@ -73,6 +73,9 @@ class FakePage:
 
     def set_default_timeout(self, timeout):
         pass
+
+    def is_closed(self):
+        return False
 
     def goto(self, url, **kwargs):
         self.url = url
@@ -216,7 +219,7 @@ class BrowserTests(IsolatedTest):
             clock[0] += milliseconds / 1000
             wait(milliseconds)
 
-        with patch.object(page, "wait_for_timeout", side_effect=advance), patch("vie.adapters.browser.provider.time.monotonic", side_effect=lambda: clock[0]):
+        with patch.object(page, "wait_for_timeout", side_effect=advance), patch("vie.adapters.browser.auth.time.monotonic", side_effect=lambda: clock[0]):
             return self.provider()._login_pages(page, timeout, email, False)
 
     def test_sdk_scope_keeps_user_interaction_visible_and_restores_environment(self):
@@ -313,12 +316,12 @@ class BrowserTests(IsolatedTest):
 
     def test_pending_credential_navigation_does_not_trigger_consent_or_resubmit(self):
         class PendingLocator(Locator):
-            def click(self):
+            def click(self, **kwargs):
                 if self.page.phase in {"email", "password"}:
                     self.page.phase += "_pending"
                     self.page.polls = 0
                 else:
-                    super().click()
+                    super().click(**kwargs)
 
         class PendingPage(FakePage):
             def locator(self, selector):
@@ -451,13 +454,13 @@ class BrowserTests(IsolatedTest):
                     return "Fixture service wants access to your email"
                 return super().inner_text(**kwargs)
 
-            def click(self):
+            def click(self, **kwargs):
                 if self.page.phase == "consent":
                     self.page.phase = "consent_second"
                 elif self.page.phase == "consent_second":
                     self.page.phase = "phone"
                 else:
-                    super().click()
+                    super().click(**kwargs)
 
         class TwoConsentPage(FakePage):
             def locator(self, selector):
