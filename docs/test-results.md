@@ -16,7 +16,35 @@ Uji PTY nyata dengan lebar 32 kolom dan timer satu detik menghasilkan 41 frame,
 40 persentase berbeda, 0% sampai 100%, tanpa newline atau pembungkusan baris.
 Waktu proses sekitar 1,28 detik termasuk startup Python source.
 
-Bukti build dan pemasangan binary ditambahkan setelah verifikasi artifact.
+Bukti CI pada 2026-12-25:
+
+- [Run 51737751229](https://github.com/alpian9890/vfc/actions/runs/51737751229)
+  **success** untuk Ubuntu native amd64 dan arm64.
+- Commit artifact `6f37bf063981d0beac20defa4dac380f822d4e48`.
+- Setiap arsitektur menjalankan 173 tes dengan 172 lulus dan satu skip root.
+  Pemeriksaan pergantian UID lulus pada langkah root terpisah.
+- Standalone, onefile, SDK/driver, self-install/uninstall, cache runtime dan
+  container Ubuntu minimal tanpa Python/Node terpisah lulus di kedua arsitektur.
+- ARM64 berukuran 49.089.296 byte dengan SHA-256
+  `0544eb476f295ca7aa535064cbd9f69f35bda4d4929e4dba766fe58560f8cc7a`.
+- AMD64 berukuran 50.789.264 byte dengan SHA-256
+  `29899e42da2123fc8b44f5b60a672de059220ceeb7189acc865a4e8af9d31e4d`.
+
+Hasil pemasangan lokal ARM64:
+
+- Unduhan, metadata commit/run, ELF ARM64, checksum artifact dan manifest
+  instalasi cocok. `/usr/local/bin/vie --version` menampilkan `vie 0.1.0.dev7`.
+- Hash config/session, nilai env yang sudah ada, dan empat file utama profil
+  browser tetap sama setelah upgrade.
+- `doctor --check-driver --json` exit 0. SDK, driver, manifest dan sesi OK.
+- Dashboard pada PTY 40 kolom exit 0 dan berstatus complete. Teramati 16 frame
+  berwarna, tanpa newline atau wrapping di area spinner. Spinner tidak memuat
+  IN/OUT. Setelah request selesai, satu ringkasan `[net]` menampilkan 4 request,
+  IN sekitar 5,9 KiB, OUT 2,2 KiB dan total 8,1 KiB.
+- Timer dan alur task memakai fixture sintetis dalam pengujian. Uji produksi
+  YouTube berikutnya dilakukan pemilik akun.
+- `dist/vie-arm64` menunjuk artifact dev7 terverifikasi. Build berlangsung
+  sepenuhnya di GitHub Actions.
 
 ## HTTP, progres, dan startup — 0.1.0.dev6
 
