@@ -319,6 +319,9 @@ def youtube_views(request: CommandRequest, runtime: Runtime) -> CommandResult:
             raise AppError("aviso_signature_missing", "Signature Aviso tidak tersedia dari API vie.", ExitCode.API_CONTRACT)
         return value
 
+    timeout = request.options.get("request_timeout")
+    if timeout is not None:
+        config = replace(config, youtube_request_timeout=int(timeout))
     client = AvisoClient(config, usage=usage, environ=runtime.shell)
     try:
         return YoutubeViews(request, runtime, client=client, signature=signature).run()
