@@ -22,9 +22,47 @@ Sampel read-only memakai sesi yang sudah ada, tanpa browser atau login ulang:
 
 Semua endpoint pada kedua sampel menghasilkan HTTP 200. Ukuran respons dinamis
 sedikit berbeda. Ini masing-masing satu sampel jaringan, bukan jaminan speedup;
-waktu proses mencakup overhead lain. Bukti build/cache native dan upgrade akan
-ditambahkan setelah workflow selesai. Detail metrik ada di
+waktu proses mencakup overhead lain. Detail metrik ada di
 [performance.md](performance.md). Bagian berikut menyimpan riwayat verifikasi.
+
+Bukti CI dev6:
+
+- [Run 51652314446](https://github.com/alpian9890/vfc/actions/runs/51652314446): **success**.
+- Commit artifact: `9ec21eef282b098c7d42c0bccee37841c2e453ac`.
+- Suite CI: 151 tes, 150 lulus, 1 skip root; pergantian UID lulus saat
+  dijalankan terpisah dengan root pada Ubuntu ARM64 native.
+- Standalone dan onefile, SDK/driver, self-install/uninstall, dan container
+  Ubuntu minimal tanpa Python/Node terpisah semuanya lulus.
+- Bootstrap cache native lulus penolakan symlink/direktori writable, payload
+  reuse tanpa perubahan inode Node, permission privat, dan dua cold start
+  bersamaan. Median startup hangat di runner: **0,0509 detik** (tiga sampel).
+- Binary: **49.023.760 byte**; SHA-256
+  `8f0472a15fe86b533f50fefd58dabafd6b8fde2869b6d022f00161ff43524b5b`.
+
+Hasil runner tidak dianggap sebagai benchmark mesin lokal. Hasil unduhan,
+pemasangan dan pemeriksaan lokal dev6:
+
+- ZIP/TAR, commit, run ID, ELF ARM64, checksum artifact dan manifest terpasang
+  cocok. `/usr/local/bin/vie --version` menghasilkan `vie 0.1.0.dev6`.
+- Hash config/session, nilai env yang sudah ada, dan empat file utama profil
+  browser tetap sama setelah upgrade. Login ulang tidak dilakukan.
+- `doctor --check-driver --json`: exit 0; SDK, driver, manifest dan sesi OK.
+- `doctor --launch-browser --no-browser-sandbox --json`: exit 0; headless
+  `about:blank` berhasil memakai profil sementara, UA aktual identik dengan
+  UA HTTP. Mode kompatibilitas dipilih eksplisit untuk PRoot lokal ini.
+- Launch pertama cache kosong: 2,7816 s. Lima startup hangat: 0,4165;
+  0,3331; 0,3167; 0,3286; 0,3692 s. Median **0,3331 s**, dibanding baseline
+  dev5 3,492 s dari tiga percobaan di lingkungan yang sama.
+- Dashboard JSON: empat HTTP 200, 1,3592 s HTTP / 2,2873 s proses; IN 5.943,
+  OUT 2.272 byte estimasi HTTP, encoded body 1.984 dan decoded 6.242 byte.
+  Semua memakai IPv4, tiga reuse, tidak ada retry, stderr JSON kosong.
+- Dashboard melalui PTY: status complete, animasi teramati, empat baris hasil
+  request dan ringkasan IN/OUT muncul. HTTP 0,69 s / proses 1,5573 s.
+- Cache lokal bermode 0700, marker 0600, payload sekitar 203,7 MiB. Shortcut
+  `dist/vie-arm64` menunjuk artifact dev6 terverifikasi.
+
+Sampel jaringan hanya menunjukkan kondisi saat pengukuran. Tidak ada jaminan
+latensi tetap, klaim total byte ISP, atau koneksi TCP bersama antar command.
 
 Versi source: `0.1.0.dev1`. Snapshot awal ini dibuat sebelum commit/build; HEAD saat itu
 `d9d3398` (Initial commit), sedangkan implementasi berada pada perubahan lokal.

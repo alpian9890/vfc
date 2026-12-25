@@ -94,3 +94,28 @@ Jangan menyamakan waktu HTTP dengan total waktu proses.
 Baseline sebelum tuning: binary dev5 `--version` median 3,49 detik dari tiga
 percobaan; source 0,36 detik. Satu snapshot baseline HTTP memakai empat koneksi
 IPv6, total 6,15 detik, body 6.499 byte. Ini sampel lingkungan lokal, bukan SLA.
+
+Hasil binary dev6 dari [run 51652314446](https://github.com/alpian9890/vfc/actions/runs/51652314446),
+setelah dipasang di `/usr/local/bin/vie` pada mesin lokal yang sama:
+
+| Pengukuran | Hasil |
+|---|---:|
+| Launch pertama `--version` dengan cache kosong | 2,782 s |
+| Median lima startup hangat `--version` | 0,333 s |
+| Dashboard JSON: total proses / HTTP | 2,287 s / 1,359 s |
+| Dashboard terminal: total proses / HTTP | 1,557 s / 0,69 s |
+| JSON: estimasi IN / OUT | 5.943 / 2.272 byte |
+| JSON: body encoded / decoded | 1.984 / 6.242 byte |
+
+Kedua snapshot mendapat empat HTTP 200, tanpa retry, memakai IPv4 dan tiga
+reuse koneksi. Terminal benar-benar diuji melalui PTY dengan animasi aktif;
+JSON tidak menulis progres ke stderr. Dua snapshot ini bukan benchmark
+statistik server. Startup hangat dibandingkan dengan baseline lingkungan yang
+sama; waktu cold start mencakup ekstraksi payload.
+
+Cache payload build ini memakai sekitar 203,7 MiB di disk, terpisah dari
+binary 46,75 MiB dan cache browser vendor. Retensi di atas membatasi payload
+build lama; tidak ada compiler atau toolchain yang dipasang di mesin lokal.
+SDK/driver serta launch browser `about:blank` lulus setelah upgrade. Config,
+session, nilai env yang sudah ada, dan empat file profil yang diperiksa tetap
+sama. Rincian bukti ada di [test-results.md](test-results.md).
