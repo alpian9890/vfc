@@ -17,6 +17,7 @@ class CommandName(StrEnum):
     LOG = "log"
     DOCTOR = "doctor"
     ENV = "env"
+    START = "start"
 
 
 class OutputFormat(StrEnum):
@@ -81,3 +82,32 @@ class InstallPlan:
     source: Path
     executable: Path
     manifest: Path
+
+
+@dataclass(frozen=True, slots=True)
+class YoutubeViewTask:
+    task_id: int
+    amount: float
+    duration: int
+    source_traffic: str | None = None
+    in_progress: bool = False
+    seconds_left: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class YoutubeViewAttempt:
+    task_id: int
+    attempt_id: int
+    video_id: str | None
+    url: str | None
+    token: str | None = field(default=None, repr=False)
+    duration: int = 0
+    amount: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class YoutubeViewResult:
+    ok: bool
+    earned: float | None = None
+    timer_verified: bool | None = None
+    reason: str | None = None

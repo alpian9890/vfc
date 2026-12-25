@@ -133,6 +133,19 @@ def build_parser() -> argparse.ArgumentParser:
     env = command(CommandName.ENV, "Menampilkan status environment dengan nilai tersamarkan.")
     _json_option(env)
     env.add_argument("--show-source", action="store_true", help="Tampilkan sumber nilai efektif.")
+
+    start = command(CommandName.START, "Menjalankan task berulang (HTTP-only).")
+    _network_options(start)
+    start.add_argument("--youtube-views", action="store_true", help="Kerjakan task YouTube views dari Aviso (ads) secara berulang.")
+    _json_option(start)
+    start.add_argument("--limit", type=_positive_int, metavar="N", help="Maksimum task sukses (default: tanpa batas).")
+    start.add_argument("--max-rounds", type=_positive_int, metavar="N", help="Maksimum putaran ambil daftar.")
+    start.add_argument("--delay", type=int, metavar="DETIK", help="Jeda antar task (0..300).")
+    start.add_argument("--wait-refresh", type=int, metavar="DETIK", help="Tunggu saat daftar kosong, lalu cek ulang (0..3600).")
+    start.add_argument("--request-timeout", type=_positive_int, metavar="DETIK", help="Timeout per request Aviso (5..120).")
+    start.add_argument("--no-touch", action="store_true", help="Lewati GET landing page task.")
+    start.add_argument("--no-balance", action="store_true", help="Jangan membaca balance vie sebelum/sesudah.")
+    start.add_argument("--dry-run", action="store_true", help="Tampilkan task yang tersedia tanpa menjalankannya.")
     return parser
 
 
@@ -170,7 +183,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == CommandName.INSTALL and args.browser_only:
         if args.prefix is not None or args.binary is not None or args.force:
             parser.error("--browser-only tidak dapat digabung dengan --prefix, --binary, atau --force.")
+    if args.command == CommandName.START and not args.youtube_views:
+        parser.error("vie start memerlukan --youtube-views (satu-satunya mode saat ini).")
+    if args.command == CommandName.START:
+        for name, minimum, maximum in (("delay", 0, 300), ("wait_refresh", 0, 3600),
+                                       ("request_timeout", 5, 120), ("max_rounds", 1, 10000)):
+            value = getattr(args, name, None)
+            if value is not None and not minimum <= value <= maximum:
+                parser.error(f"--{name.replace('_', '-')} harus {minimum}..{maximum}.")
     request = _to_request(args)
+
 
     from vie.bootstrap import create_application
 
@@ -194,7 +216,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 from vie.presentation.text import render_result
             else:
                 from vie.presentation.json import render_result
-            print(render_result(result))
+            rendered = render_result(result)
+            if rendered:
+                print(rendered)
         return int(result.exit_code)
     except AppError as error:
         _print_error(request, error)

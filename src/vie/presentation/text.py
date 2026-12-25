@@ -29,6 +29,8 @@ def render_result(result: CommandResult) -> str:
         else:
             lines.append(f'Sesi      : {"dipakai kembali" if data["reused"] else "terverifikasi dan tersimpan"}')
         lines += [f'Expiry    : {data.get("expiry") or "unknown"}', f'Status    : {result.status}']
+    elif result.command is CommandName.START:
+        return ""
     else:
         lines = [f"vie {result.command.value}: {result.status}"]
         lines.extend(f"{key}: {value}" for key, value in data.items())

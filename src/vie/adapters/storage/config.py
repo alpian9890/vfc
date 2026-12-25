@@ -31,7 +31,17 @@ file_max_bytes = 2097152
 backup_count = 20
 total_max_bytes = 67108864
 diagnostic_max_age_days = 7
+
+[youtube_views]
+delay = 2
+max_rounds = 0
+touch = true
+request_timeout = 30
+wait_refresh = 0
+platform = ""
+aviso_api_key = "ak_4478389f05751e426b10de293b4499894d3f707d"
 '''
+
 
 
 @dataclass(frozen=True)
@@ -52,6 +62,13 @@ class Config:
     http_address_family: str = "auto"
     http_connect_timeout: int = 5
     dashboard_timeout: int = 30
+    youtube_delay: int = 2
+    youtube_max_rounds: int = 0
+    youtube_touch: bool = True
+    youtube_request_timeout: int = 30
+    youtube_wait_refresh: int = 0
+    youtube_platform: str = ""
+    aviso_api_key: str = "ak_4478389f05751e426b10de293b4499894d3f707d"
 
 
 def validate_ua(value: object) -> str:
@@ -97,6 +114,13 @@ def parse_config(text: str) -> Config:
         family = setting("http", "address_family", "auto")
         if family not in {"auto", "ipv4", "ipv6"}:
             raise ValueError("http.address_family harus auto/ipv4/ipv6")
+        touch = setting("youtube_views", "touch", True)
+        platform = setting("youtube_views", "platform", "")
+        if len(platform) > 120 or any(ord(char) < 32 for char in platform):
+            raise ValueError("youtube_views.platform tidak valid")
+        api_key = setting("youtube_views", "aviso_api_key", "ak_4478389f05751e426b10de293b4499894d3f707d")
+        if not api_key.startswith("ak_") or len(api_key) > 128:
+            raise ValueError("youtube_views.aviso_api_key tidak valid")
         config = Config(
             ua, timezone, number("http", "timeout", 30, 1, 300),
             number("http", "max_response_bytes", 2097152, 1024, 16777216),
@@ -109,6 +133,13 @@ def parse_config(text: str) -> Config:
             http_address_family=family,
             http_connect_timeout=number("http", "connect_timeout", 5, 1, 60),
             dashboard_timeout=number("http", "dashboard_timeout", 30, 1, 300),
+            youtube_delay=number("youtube_views", "delay", 2, 0, 300),
+            youtube_max_rounds=number("youtube_views", "max_rounds", 0, 0, 10000),
+            youtube_touch=touch,
+            youtube_request_timeout=number("youtube_views", "request_timeout", 30, 5, 120),
+            youtube_wait_refresh=number("youtube_views", "wait_refresh", 0, 0, 3600),
+            youtube_platform=platform,
+            aviso_api_key=api_key,
         )
         if config.total_max_bytes < config.file_max_bytes:
             raise ValueError("logging.total_max_bytes harus >= file_max_bytes")

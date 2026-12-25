@@ -21,11 +21,21 @@ dan pemetaan seluruh field API masih memerlukan pengujian lanjutan.
 | `log` | Reverse tail, arsip, follow rotasi, JSON Lines, redaksi |
 | `doctor` | Pemeriksaan offline, permission, metadata SDK/driver, sesi, env/license; online/launch opt-in |
 | `env` | Precedence shell/file/vendor store, empty vs unset, seluruh nilai masked |
+| `start` | `--youtube-views`: loop HTTP-only task Aviso (`ads`), touch landing, progress timer, balance vie |
 
 Browser hanya diperoleh lewat `install --browser-only`. Login memakai executable
 lokal; tidak mengunduh browser diam-diam. SDK browser adalah dependency opsional
 source dan disertakan bersama driver pada binary testing ARM64. Executable
 browser vendor tetap diunduh terpisah oleh pemilik license.
+
+`vie start --youtube-views` mengerjakan task YouTube views dari offerwall
+viefaucet (Aviso) tanpa browser: `available` → `start` → touch landing →
+timer → `timer-status` → `complete`, berulang sampai daftar habis atau CTRL+C.
+Setiap request menampilkan method, status, elapsed, dan estimasi IN/OUT; timer
+tampil sebagai progress bar. Ringkasan menampilkan jumlah berhasil/gagal,
+earned, saldo vie sebelum/sesudah, dan total data. Opsi: `--limit`,
+`--max-rounds`, `--delay`, `--wait-refresh`, `--dry-run`, `--json`, `--quiet`,
+`--no-spinner`, `--no-touch`, `--no-balance`.
 
 Dashboard menampilkan progres tiap request dan estimasi data IN/OUT. Transport
 memakai HTTPS keep-alive, gzip/deflate, dan IPv4-first dengan fallback IPv6.
@@ -118,3 +128,17 @@ Snapshot verifikasi source terakhir ada di [docs/test-results.md](docs/test-resu
   backend produksi; kegagalan yang belum dikenali berhenti dengan exit code jelas.
 - Workflow menguji driver tanpa membuka browser dan tanpa akun/key produksi.
   Hasil run tercatat pada build-info artifact; login Google nyata tetap diuji user.
+
+## YouTube views (`vie start --youtube-views`)
+
+```bash
+vie start --youtube-views                 # loop sampai daftar habis / CTRL+C
+vie start --youtube-views --dry-run       # hanya tampilkan task
+vie start --youtube-views --limit 5       # berhenti setelah 5 sukses
+vie start --youtube-views --json          # event JSON Lines
+```
+
+Alur per task: `available(ads)` → `start` → touch URL landing → timer progres
+→ `timer-status` → `complete`. Tidak memakai browser. Kuota/penolakan Aviso
+ditampilkan apa adanya; bila daftar kosong, gunakan `--wait-refresh` untuk
+menunggu task baru (muncul tiap 30–60 menit, reset 21:00 UTC).

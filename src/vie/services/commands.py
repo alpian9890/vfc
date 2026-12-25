@@ -302,9 +302,34 @@ def doctor(request: CommandRequest, runtime: Runtime) -> CommandResult:
     return CommandResult(request.command, {"checks": checks, "failures": failed, "fixed": fixed}, warnings, int(ExitCode.DOCTOR_FAILED if failed else 0))
 
 
+def youtube_views(request: CommandRequest, runtime: Runtime) -> CommandResult:
+    from vie.adapters.api.aviso import AvisoClient
+    from vie.services.youtube_views import YoutubeViews
+
+    config = runtime.configs.load()
+    usage = runtime.network_usage()
+    session = runtime.sessions.load()
+    if session is None:
+        raise AppError("login_required", "Belum login; jalankan vie login.", ExitCode.AUTHENTICATION)
+
+    def signature() -> str:
+        body = runtime.api(config).get("/api/offerwall/aviso-user-signature", session)
+        value = body.get("signature") if isinstance(body, dict) else None
+        if not isinstance(value, str) or len(value) < 32:
+            raise AppError("aviso_signature_missing", "Signature Aviso tidak tersedia dari API vie.", ExitCode.API_CONTRACT)
+        return value
+
+    client = AvisoClient(config, usage=usage, environ=runtime.shell)
+    try:
+        return YoutubeViews(request, runtime, client=client, signature=signature).run()
+    finally:
+        client.close()
+
+
 HANDLERS = {CommandName.ENV: environment, CommandName.USERAGENT: useragent,
             CommandName.DASHBOARD: dashboard, CommandName.LOG: logs, CommandName.LOGIN: login,
-            CommandName.INSTALL: install, CommandName.UNINSTALL: uninstall, CommandName.DOCTOR: doctor}
+            CommandName.INSTALL: install, CommandName.UNINSTALL: uninstall, CommandName.DOCTOR: doctor,
+            CommandName.START: youtube_views}
 
 
 def dispatch(request: CommandRequest, runtime: Runtime | None = None) -> CommandResult:

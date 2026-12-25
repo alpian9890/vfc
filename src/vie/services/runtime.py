@@ -58,13 +58,19 @@ class Runtime:
         from vie.presentation.progress import HttpProgress
         self._usage, self._progress = None, None
         self._family = "ipv4" if request.options.get("ipv4") else "ipv6" if request.options.get("ipv6") else None
-        online = request.command in {CommandName.DASHBOARD, CommandName.LOGIN} or (request.command is CommandName.DOCTOR and request.options.get("online"))
+        online = request.command in {CommandName.DASHBOARD, CommandName.LOGIN, CommandName.START} or (request.command is CommandName.DOCTOR and request.options.get("online"))
         if online:
             self._usage = NetworkUsage()
             self._progress = HttpProgress(self._usage,
                                           enabled=request.output_format is OutputFormat.TEXT and not request.options.get("quiet"),
                                           animate=not request.options.get("no_spinner"))
             self._usage.observer = self._progress.event
+
+    def network_usage(self):
+        if self._usage is None:
+            from vie.core.telemetry import NetworkUsage
+            self._usage = NetworkUsage()
+        return self._usage
 
     def network_snapshot(self):
         return self._usage.snapshot() if self._usage is not None and self._usage.records else None

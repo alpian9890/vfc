@@ -11,6 +11,7 @@ class RequestMetric:
     path: str
     attempt: int
     started: float
+    method: str = "GET"
     phase: str = "prepare"
     status: int | None = None
     error: str | None = None
@@ -26,7 +27,7 @@ class RequestMetric:
     timings: dict[str, float] = field(default_factory=dict)
 
     def public(self) -> dict:
-        return {"method": "GET", "path": self.path, "attempt": self.attempt, "phase": self.phase,
+        return {"method": self.method, "path": self.path, "attempt": self.attempt, "phase": self.phase,
                 "status": self.status, "error": self.error, "bytes_sent": self.bytes_sent,
                 "bytes_received": self.bytes_received, "encoded_body_bytes": self.encoded_body_bytes,
                 "decoded_body_bytes": self.decoded_body_bytes, "ip_family": self.ip_family,

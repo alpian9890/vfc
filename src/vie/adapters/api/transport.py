@@ -221,8 +221,12 @@ class PersistentTransport:
                 pass
 
     def fetch(self, path, headers, stop, metric):
+        return self.request("GET", path, headers, None, stop, metric)
+
+    def request(self, method, path, headers, body, stop, metric):
         proxy = self._proxy()
         metric.proxy = proxy is not None
+        metric.method = method
         usage, clock = self.usage, self.clock
         try:
             metric.reused = self.connection is not None and self.connection.sock is not None
@@ -243,7 +247,7 @@ class PersistentTransport:
             if connection.sock is not None:
                 connection.sock.settimeout(connection.timeout)
                 metric.ip_family = "IPv4" if connection.sock.family == socket.AF_INET else "IPv6"
-            connection.request("GET", path, headers=headers)
+            connection.request(method, path, body=body, headers=headers)
             usage.phase(metric, "headers")
             started = clock()
             response = connection.getresponse()
@@ -280,9 +284,13 @@ class OpenerTransport:
         pass
 
     def fetch(self, path, headers, stop, metric):
-        request = Request(self.origin + path, headers=headers)
-        sent = len(f"GET {path} HTTP/1.1\r\nHost: {urlsplit(self.origin).netloc}\r\n".encode())
-        sent += sum(len(f"{key}: {value}\r\n".encode("latin-1")) for key, value in headers.items()) + 2
+        return self.request("GET", path, headers, None, stop, metric)
+
+    def request(self, method, path, headers, body, stop, metric):
+        metric.method = method
+        request = Request(self.origin + path, data=body, headers=headers, method=method)
+        sent = len(f"{method} {path} HTTP/1.1\r\nHost: {urlsplit(self.origin).netloc}\r\n".encode())
+        sent += len(body or b"")
         self.usage.add(metric, sent=sent)
         self.usage.phase(metric, "headers")
         try:
