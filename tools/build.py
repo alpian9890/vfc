@@ -39,6 +39,7 @@ def compile_binary(mode):
         f"--output-dir={BUILD}", f"--output-filename={NAME}",
         "--include-package=vie", "--include-package=cloakbrowser",
         "--include-package=playwright", "--include-package-data=cloakbrowser",
+        "--include-package=PIL",
         "--include-package-data=certifi", "--playwright-include-browser=none",
         f"--user-package-configuration-file={ROOT / 'tools' / 'nuitka-package.config.yml'}",
         "--assume-yes-for-downloads", "--lto=no", "--jobs=4", "--clang",
@@ -50,7 +51,7 @@ def compile_binary(mode):
         apply_cache_guard()
         key = f"{__version__}-{os.environ['GITHUB_SHA']}-{ARCH}"
         options.extend(["--onefile-cache-mode=cached", f"--onefile-tempdir-spec={{HOME}}/.cache/viefaucet/runtime/{key}"])
-    for name in ("tomlkit", "cloakbrowser", "playwright", "httpx", "cryptography"):
+    for name in ("tomlkit", "cloakbrowser", "playwright", "httpx", "cryptography", "pillow"):
         options.append(f"--include-distribution-metadata={name}")
     options.append(str(ROOT / "tools" / "vie_entrypoint.py"))
     subprocess.run(options, check=True, cwd=ROOT)
