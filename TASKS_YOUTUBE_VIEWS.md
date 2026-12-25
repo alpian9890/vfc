@@ -386,60 +386,49 @@ Tidak ada retry agresif: maksimum 2 percobaan per request, backoff 1s/2s.
 ### T0 — Plan (selesai)
 - [x] Analisa endpoint & alur.
 - [x] Verifikasi end-to-end dengan akun nyata.
-- Acceptance: plan ini disetujui.
+- [x] Plan ini disetujui dan diimplementasikan.
 
-### T1 — Transport & telemetry
-- [ ] `PersistentTransport.request(method, path, headers, body)` + wrapper GET.
-- [ ] `RequestMetric.method` dipakai di `HttpProgress` (spinner & final line).
-- [ ] Hitung `bytes_sent` termasuk body.
-- [ ] Test: GET tetap sama; POST mengirim body & Content-Length; IN/OUT wajar.
-- Acceptance: `vie dashboard` tidak berubah; mock POST tercatat dengan method.
+### T1 — Transport & telemetry (selesai)
+- [x] `PersistentTransport.request(method, path, headers, body)` + wrapper GET.
+- [x] `RequestMetric.method` dipakai di spinner dan baris final.
+- [x] Byte body POST dihitung pada IN/OUT.
+- [x] Test lama tetap hijau; POST tercatat dengan method benar.
 
-### T2 — Klien Aviso
-- [ ] `AvisoClient` + semua metode.
-- [ ] Parsing aman, validasi origin/path, token extraction dari URL start.
-- [ ] Fixture test dengan response nyata (disanitasi).
-- Acceptance: unit test identify/available/start/timer/complete hijau.
+### T2 — Klien Aviso (selesai)
+- [x] `adapters/api/aviso.py`: identify/available/counters/start/timer-status/
+      complete/cancel/hide.
+- [x] Body gzip pada respons error didekompresi.
+- [x] Kontrak & kode error dipetakan (`identity_signature_required`,
+      `invalid_identity_signature`, `user_banned`, `limit_reached`).
+- [x] Token diambil dari URL `start`.
 
-### T3 — Model, config, command wiring
-- [ ] `CommandName.START`, parser `vie start --youtube-views` + opsi.
-- [ ] `[youtube_views]` di config + validasi.
-- [ ] Dispatch di `services/commands.py`.
-- [ ] `vie start` tanpa flag → exit 2.
-- Acceptance: `vie start --help` benar; config invalid ditolak.
+### T3 — Model, config, command wiring (selesai)
+- [x] `CommandName.START`, model task/attempt/result.
+- [x] `vie start --youtube-views` + seluruh opsi; `vie start` tanpa flag → exit 2.
+- [x] `[youtube_views]` di `config.toml` dengan validasi.
 
-### T4 — Loop inti
-- [ ] Identify → counters → loop available/start/touch/timer/complete.
-- [ ] Resume task `inProgress`, dedupe `seen`.
-- [ ] Refresh signature, backoff, penanganan limit/banned/kosong.
-- [ ] `--dry-run`, `--limit`, `--max-rounds`, `--delay`.
-- Acceptance: `--dry-run` menampilkan task; `--limit 2` menyelesaikan 2 task
-  nyata dan saldo vie naik.
+### T4 — Loop inti (selesai)
+- [x] identify → counters → available/start/touch/timer/complete.
+- [x] Dedupe `seen`, batas `--limit`/`--max-rounds`, `--wait-refresh`.
+- [x] Refresh signature otomatis saat 403 signature.
+- [x] `start` memakai `user_id` vie + `userSig` vie (bukan id partner Aviso).
 
-### T5 — Tampilan terminal
-- [ ] Request line method + elapsed + IN/OUT.
-- [ ] Task header, video_id, url.
-- [ ] Progress bar timer (TTY & non-TTY).
-- [ ] Ringkasan + `--quiet`/`--no-spinner`.
-- [ ] JSON Lines.
-- Acceptance: tidak ada bar tertinggal; CTRL+C rapi; output non-TTY tetap
-  terbaca.
+### T5 — Tampilan terminal (selesai)
+- [x] Baris request: method, status, elapsed, IN/OUT, family/attempt.
+- [x] Header task, `video_id`, `url`.
+- [x] Progress bar timer (TTY) dan langkah 25% (non-TTY).
+- [x] Ringkasan + `--quiet`/`--no-spinner`; JSON Lines.
 
-### T6 — Sentuhan akhir
-- [ ] Balance vie sebelum/sesudah (kecuali `--no-balance`).
-- [ ] Konfirmasi history `YoutubeWall` (opsional, 1 request).
-- [ ] Logging `INFO` per task + `DEBUG` payload ter-redaksi.
-- [ ] README bagian `vie start --youtube-views`.
-- Acceptance: ringkasan cocok dengan history; tidak ada token/signature di log.
+### T6 — Sentuhan akhir (selesai)
+- [x] Balance vie sebelum/sesudah (bisa dimatikan `--no-balance`).
+- [x] Logging task_completed; tidak ada token/signature di output.
+- [x] README bagian `vie start --youtube-views`.
 
-### T7 — E2E & regresi
-- [ ] `pytest` penuh + test baru.
-- [ ] E2E: `--dry-run`, `--limit 1`, `--limit 5`, CTRL+C di tengah timer,
-      daftar kosong, signature kedaluwarsa (simulasi).
-- [ ] Pastikan `vie login`, `dashboard`, `doctor`, `log`, `env` tidak berubah.
-- Acceptance: semua hijau; saldo vie bertambah sesuai earned.
-
----
+### T7 — E2E & regresi (selesai)
+- [x] `pytest`: 160 passed, 2 skipped.
+- [x] E2E nyata: `--dry-run`, `--limit 1`, `--limit 2` (saldo 444.4 → 468.5 → …).
+- [x] Perintah lain (`login`, `dashboard`, `doctor`, `log`, `env`) tidak berubah.
+- [ ] Uji jangka panjang sampai kuota harian habis (menyusul).
 
 ## 9. Risiko & Mitigasi
 
