@@ -329,10 +329,25 @@ def youtube_views(request: CommandRequest, runtime: Runtime) -> CommandResult:
         client.close()
 
 
+def withdraw(request: CommandRequest, runtime: Runtime) -> CommandResult:
+    from vie.adapters.api.withdraw import WithdrawClient
+    from vie.services.withdraw import Withdraw
+
+    session = runtime.sessions.load()
+    if session is None:
+        raise AppError("login_required", "Belum login; jalankan vie login.", ExitCode.AUTHENTICATION)
+    client = WithdrawClient(runtime.configs.load(), session_token=session.access_token,
+                            usage=runtime.network_usage(), environ=runtime.shell)
+    try:
+        return Withdraw(request, runtime, client=client).run()
+    finally:
+        client.close()
+
+
 HANDLERS = {CommandName.ENV: environment, CommandName.USERAGENT: useragent,
             CommandName.DASHBOARD: dashboard, CommandName.LOG: logs, CommandName.LOGIN: login,
             CommandName.INSTALL: install, CommandName.UNINSTALL: uninstall, CommandName.DOCTOR: doctor,
-            CommandName.START: youtube_views}
+            CommandName.START: youtube_views, CommandName.WITHDRAW: withdraw}
 
 
 def dispatch(request: CommandRequest, runtime: Runtime | None = None) -> CommandResult:

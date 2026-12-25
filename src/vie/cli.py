@@ -66,13 +66,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"vie {__version__}")
     commands = parser.add_subparsers(dest="command", required=True, title="command")
 
-    def command(name: CommandName, description: str) -> argparse.ArgumentParser:
+    def command(name: CommandName, description: str, *, aliases=()) -> argparse.ArgumentParser:
         return commands.add_parser(
             name.value,
             help=description,
             description=description,
             epilog=_STAGE_NOTICE,
             allow_abbrev=False,
+            aliases=list(aliases),
         )
 
     install = command(CommandName.INSTALL, "Memasang executable atau menyiapkan browser.")
@@ -146,12 +147,32 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--no-touch", action="store_true", help="Lewati GET landing page task.")
     start.add_argument("--no-balance", action="store_true", help="Jangan membaca balance vie sebelum/sesudah.")
     start.add_argument("--dry-run", action="store_true", help="Tampilkan task yang tersedia tanpa menjalankannya.")
+
+    withdraw = command(CommandName.WITHDRAW, "Menampilkan wallet dan mengirim withdraw vie.", aliases=("wd",))
+    withdraw.add_argument("--wallet", metavar="CODE", help="Kode wallet, mis. usdt.")
+    withdraw.add_argument("--provider", metavar="NAME", help="Provider bila kode wallet tersedia di beberapa provider.")
+    withdraw.add_argument("--amount", metavar="MAX|ANGKA", help="Jumlah token (default: max).")
+    withdraw.add_argument("--submit", metavar="YES", help="Harus 'yes' untuk benar-benar mengirim withdraw.")
+    withdraw.add_argument("--solver", choices=("manual", "codex"), default="manual",
+                          help="Sumber koordinat captcha (default: manual).")
+    withdraw.add_argument("--captcha-timeout", type=_positive_int, metavar="DETIK",
+                          help="Batas waktu solver codex (default 120).")
+    withdraw.add_argument("--captcha-coords", metavar="X,Y", help="Koordinat manual non-interaktif.")
+    withdraw.add_argument("--captcha-none", action="store_true", help="Kirim 0,0 (tidak ada gambar terbalik).")
+    withdraw.add_argument("--memo", metavar="TEKS", help="Memo untuk wallet yang memerlukannya.")
+    withdraw.add_argument("--history", action="store_true", help="Tampilkan riwayat withdraw.")
+    _json_option(withdraw)
+    _network_options(withdraw)
     return parser
+
+
+_ALIASES = {"wd": CommandName.WITHDRAW}
 
 
 def _to_request(args: argparse.Namespace) -> CommandRequest:
     values = vars(args).copy()
-    command = CommandName(values.pop("command"))
+    selected = values.pop("command")
+    command = _ALIASES.get(selected) or CommandName(selected)
     action = values.pop("action", None)
     json_output = values.pop("json_output", False)
     output_format = OutputFormat.TEXT
@@ -183,6 +204,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == CommandName.INSTALL and args.browser_only:
         if args.prefix is not None or args.binary is not None or args.force:
             parser.error("--browser-only tidak dapat digabung dengan --prefix, --binary, atau --force.")
+    if args.command == CommandName.WITHDRAW:
+        if args.captcha_timeout is not None and not 10 <= args.captcha_timeout <= 600:
+            parser.error("--captcha-timeout harus 10..600 detik.")
+        if args.captcha_coords and args.captcha_none:
+            parser.error("--captcha-coords tidak dapat digabung dengan --captcha-none.")
+        if args.solver == "codex" and args.captcha_none:
+            parser.error("--solver codex tidak dapat digabung dengan --captcha-none.")
+        if args.submit is not None and args.submit.lower() != "yes":
+            parser.error("--submit harus 'yes' (literal) untuk mengirim withdraw.")
     if args.command == CommandName.START and not args.youtube_views:
         parser.error("vie start memerlukan --youtube-views (satu-satunya mode saat ini).")
     if args.command == CommandName.START:

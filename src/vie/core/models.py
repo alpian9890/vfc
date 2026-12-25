@@ -18,6 +18,7 @@ class CommandName(StrEnum):
     DOCTOR = "doctor"
     ENV = "env"
     START = "start"
+    WITHDRAW = "withdraw"
 
 
 class OutputFormat(StrEnum):

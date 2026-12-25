@@ -33,3 +33,6 @@ session.json
 .idea/
 .vscode/
 *.swp
+
+# Local analysis samples
+/samples/

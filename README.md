@@ -22,6 +22,7 @@ dan pemetaan seluruh field API masih memerlukan pengujian lanjutan.
 | `doctor` | Pemeriksaan offline, permission, metadata SDK/driver, sesi, env/license; online/launch opt-in |
 | `env` | Precedence shell/file/vendor store, empty vs unset, seluruh nilai masked |
 | `start` | `--youtube-views`: loop HTTP-only task Aviso (`ads`), touch landing, progress timer, balance vie |
+| `wd` (`withdraw`) | Daftar wallet, validasi amount/address, captcha manual atau Codex, submit dengan `--submit yes` |
 
 Browser hanya diperoleh lewat `install --browser-only`. Login memakai executable
 lokal; tidak mengunduh browser diam-diam. SDK browser adalah dependency opsional
@@ -144,3 +145,26 @@ Alur per task: `available(ads)` → `start` → touch URL landing → timer prog
 → `timer-status` → `complete`. Tidak memakai browser. Kuota/penolakan Aviso
 ditampilkan apa adanya; bila daftar kosong, gunakan `--wait-refresh` untuk
 menunggu task baru (muncul tiap 30–60 menit, reset 21:00 UTC).
+
+## Withdraw (`vie wd`)
+
+```bash
+vie wd                                            # daftar wallet + saldo
+vie wd --wallet usdt                              # detail + estimasi
+vie wd --wallet usdt --amount max                 # dry-run
+vie wd --wallet usdt --amount max --submit yes    # kirim (captcha manual)
+vie wd --wallet usdt --amount max --solver codex  # dry-run + preview captcha
+vie wd --wallet usdt --amount max --submit yes --solver codex
+vie wd --history
+```
+
+- Tanpa `--submit yes` tidak ada POST withdraw; perintah hanya memvalidasi.
+- Captcha wajib. Dua solver:
+  - `manual` (default): gambar bergrid disimpan, koordinat diketik.
+  - `codex`: memanggil `codex --no-daemon exec ... -i <sheet>`; bila `codex`
+    tidak ada, perintah berhenti dengan pesan perbaikan (tanpa fallback diam).
+- Setiap captcha menyimpan `withdraw-<timestamp>-sheet.jpg`,
+  `withdraw-<timestamp>-marked.jpg`, dan `.json` di
+  `~/.viefaucet/logs/diagnostics/` (mode 0600, ikut pruning diagnostik).
+- `--captcha-coords X,Y` dan `--captcha-none` untuk non-interaktif.
+- Token, bearer, dan token captcha tidak pernah disimpan atau dicetak.
