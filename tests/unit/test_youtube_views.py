@@ -111,18 +111,63 @@ class YoutubeViewsLoopTests(IsolatedTest):
         self.initialize()
         self.runtime.sessions.save(SESSION)
         self.runtime.terminal = RecordingTerminal()
+        self.runtime.api_factory = lambda config: Mock(get=Mock(return_value={"user": {"balance": "10"}}))
 
-    def flow(self, client, **options):
-        request = CommandRequest(CommandName.START, None, OutputFormat.JSON,
+    def flow(self, client, output_format=OutputFormat.JSON, **options):
+        request = CommandRequest(CommandName.START, None, output_format,
                                  {"youtube_views": True, **options})
         state = {"tick": 1000.0}
 
         def clock():
-            state["tick"] += 0.01
             return state["tick"]
 
+        def sleep(seconds):
+            state["tick"] += seconds
+
         return YoutubeViews(request, self.runtime, client=client, signature=lambda: "s" * 64,
-                            sleep=lambda seconds: None, clock=clock)
+                            sleep=sleep, clock=clock)
+
+    def test_json_and_quiet_wait_full_task_duration_before_verification(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        for output, quiet in ((OutputFormat.JSON, False), (OutputFormat.TEXT, True)):
+            with self.subTest(output=output, quiet=quiet):
+                client = FakeAviso(tasks=[{"id": 5, "duration": 1}])
+                flow = self.flow(client, output_format=output, quiet=quiet, limit=1, no_touch=True, no_balance=True)
+                started = flow.clock()
+                original = client.timer_status
+
+                def checked_status(*args, **kwargs):
+                    self.assertGreaterEqual(flow.clock() - started, 1)
+                    return original(*args, **kwargs)
+
+                client.timer_status = checked_status
+                with redirect_stdout(StringIO()):
+                    result = flow.run()
+                self.assertEqual(result.data['ok'], 1)
+
+    def test_task_usage_is_printed_after_completed_task(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from vie.core.telemetry import NetworkUsage
+        client = FakeAviso(tasks=[{"id": 5, "duration": 1}])
+        flow = self.flow(client, output_format=OutputFormat.TEXT, limit=1, no_touch=True, no_balance=True)
+        client.usage = NetworkUsage(clock=flow.clock)
+        original = client.complete
+
+        def complete(*args, **kwargs):
+            metric = client.usage.begin('/fixture/complete', 1)
+            client.usage.add(metric, sent=100, received=200)
+            client.usage.finish(metric)
+            return original(*args, **kwargs)
+
+        client.complete = complete
+        output = StringIO()
+        with redirect_stdout(output):
+            flow.run()
+        self.assertEqual(output.getvalue().count('[net]'), 1)
+        self.assertIn('IN ~200 B OUT ~100 B', output.getvalue())
+        self.assertGreater(output.getvalue().index('[net]'), output.getvalue().index('video_id:'))
 
     def test_dry_run_lists_tasks_without_start(self):
         client = FakeAviso(tasks=[{"id": 1, "amount": 18.5, "duration": 1, "inProgress": False,
@@ -181,6 +226,8 @@ class ParserTests(IsolatedTest):
     def test_countdown_non_tty_prints_quarter_steps(self):
         from io import StringIO
         stream = StringIO()
-        with TaskCountdown(4, stream=stream) as countdown:
-            countdown.wait(lambda seconds: None)
+        now = [0.0]
+        def sleep(seconds): now[0] += seconds
+        with TaskCountdown(4, stream=stream, clock=lambda: now[0]) as countdown:
+            countdown.wait(sleep)
         self.assertEqual(stream.getvalue().count("%"), 4)

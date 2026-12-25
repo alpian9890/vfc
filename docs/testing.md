@@ -5,7 +5,7 @@ dilakukan hanya di GitHub Actions. Pemilik akun sudah mengonfirmasi login dan
 dashboard pada dev5. Uji otomatis menggunakan data sintetis dan filesystem
 sementara; checklist berikut tetap tersedia untuk pengulangan uji per fitur.
 
-## Progres HTTP dan benchmark dev6
+## Progres HTTP dan timer dev7
 
 ```bash
 vie dashboard
@@ -16,12 +16,19 @@ time vie dashboard --quiet
 time vie --version
 ```
 
-Periksa empat hasil request, IPv4 dan reuse setelah request pertama, counter
-IN/OUT, serta ringkasan HTTP di stderr. JSON harus bersih, tanpa spinner, dan
-memuat metrik pada `data.network`. `--quiet` menyembunyikan progres HTTP.
+Periksa spinner berwarna pada satu baris di terminal sempit. Setelah request
+selesai, baris dibersihkan dan ringkasan `[net]` menampilkan IN/OUT terpisah.
+IPv4 dan reuse setelah request pertama dapat diperiksa di JSON. JSON harus
+bersih, tanpa spinner, dan memuat metrik pada `data.network`. `--quiet`
+menyembunyikan progres HTTP.
 Bandingkan median beberapa command dengan jeda, pisahkan waktu proses dan
 HTTP, dan ukur startup hangat setelah satu launch awal. Detail cakupan byte,
 deadline, proxy dan cache runtime ada di [performance.md](performance.md).
+
+Pada task YouTube satu detik, periksa bahwa bar bergerak dari 0% melalui progres
+antara hingga 100% pada baris yang sama. Refresh ditargetkan 25 ms. Mode quiet
+dan JSON harus menunggu durasi penuh sebelum memanggil verifikasi timer. Uji
+otomatis memakai API sintetis dan tidak menjalankan task produksi.
 
 ## Binary testing dari Actions
 

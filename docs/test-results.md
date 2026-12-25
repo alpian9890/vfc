@@ -1,5 +1,23 @@
 # Snapshot verifikasi source — 2026-12-24
 
+## Spinner dan timer — 0.1.0.dev7
+
+Suite source menjalankan **173 tes, 171 lulus dan 2 skip**, tanpa kegagalan.
+Regresi tambahan menguji warna pada batas 2/5 detik dan retry, dua request pada
+satu baris sementara tanpa IN/OUT, ringkasan data setelah selesai, terminal
+sempit dan path panjang, NO_COLOR, redirect output, quiet, Ctrl-C, pecahan
+progres, serta deadline penuh saat animasi mati atau output gagal ditulis.
+
+Timer task sekarang tetap menunggu sebelum verifikasi pada JSON dan quiet.
+Fixture balance pada tes loop menggunakan adapter sintetis sehingga pengujian
+tidak membaca API produksi. Pengujian task memakai respons sintetis.
+
+Uji PTY nyata dengan lebar 32 kolom dan timer satu detik menghasilkan 41 frame,
+40 persentase berbeda, 0% sampai 100%, tanpa newline atau pembungkusan baris.
+Waktu proses sekitar 1,28 detik termasuk startup Python source.
+
+Bukti build dan pemasangan binary ditambahkan setelah verifikasi artifact.
+
 ## HTTP, progres, dan startup — 0.1.0.dev6
 
 Pemilik akun mengonfirmasi login dan dashboard produksi pada dev5 sebelum revisi

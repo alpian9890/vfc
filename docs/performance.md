@@ -1,6 +1,6 @@
 # HTTP progress, usage, dan startup binary
 
-`vie 0.1.0.dev6` mengambil snapshot dashboard lewat HTTP saja. Empat endpoint
+`vie 0.1.0.dev7` mengambil snapshot dashboard lewat HTTP saja. Empat endpoint
 tetap dipakai: `/api/user/me`, `/api/user/stats`, `/api/faucet/info`, `/api/home`.
 Respons API tidak dicache dan command ini tidak menjalankan SDK/browser.
 
@@ -13,11 +13,25 @@ vie dashboard --json
 time vie dashboard --quiet
 ```
 
-Progres aktif ditampilkan di stderr pada TTY, dengan elapsed time monotonic,
-tahap DNS/TCP/TLS/header/body, dan counter IN/OUT. Terminal noninteraktif hanya
-mendapat baris hasil statis; `--no-spinner` juga memilih format ini. `--quiet`
-menyembunyikan progres/ringkasan HTTP. `--json` menghasilkan JSON bersih tanpa
-spinner atau ringkasan stderr, dan menambahkan metrik di `data.network`.
+Progres aktif ditampilkan di stderr pada TTY dengan spinner Braille dan elapsed
+time monotonic pada satu baris sementara. Path dipendekkan sesuai lebar terminal
+dan baris dibersihkan setelah request selesai. Tidak ada baris hasil permanen
+per request. Warna mengikuti latensi seperti pada referensi seofast, hijau
+untuk <2 detik, kuning untuk 2–<5 detik, dan merah untuk >=5 detik atau retry.
+Ini indikator latensi HTTP yang juga dipengaruhi DNS dan server. `NO_COLOR`
+menonaktifkan warna, sedangkan `TERM=dumb` menonaktifkan animasi.
+
+IN/OUT tampil terpisah setelah task YouTube selesai dan pada ringkasan `[net]`
+command. Terminal noninteraktif dan `--no-spinner` hanya mendapat ringkasan
+statis. `--quiet` menyembunyikan progres/ringkasan HTTP. `--json` menghasilkan
+JSON bersih tanpa spinner atau ringkasan stderr, dan menambahkan metrik di
+`data.network`. Detail status, fase dan reuse koneksi tersedia pada metrik itu.
+
+Progress bar `vie start --youtube-views` memakai deadline monotonic, waktu
+pecahan dan refresh 25 ms (maksimum sekitar 40 frame per detik). Task satu detik
+dimulai pada 0% dan melewati progres antara sebelum 100%. Terminal noninteraktif
+tetap memakai checkpoint seperempat agar output terbatas. Durasi penuh tetap
+ditunggu saat `--quiet`, `--json`, atau output terminal gagal ditulis.
 
 Setiap transmisi dicatat, termasuk retry/reconnect/redirect dan byte parsial
 sebelum error. Header, bearer token, body response, query/fragment URL, cookie,

@@ -1,6 +1,7 @@
 """Orchestrate `vie start --youtube-views` over HTTP only."""
 
 from dataclasses import asdict
+import sys
 import time
 from typing import Callable
 from urllib.parse import urlsplit
@@ -10,7 +11,7 @@ from vie.adapters.api.transport import Response
 from vie.core.errors import AppError, ExitCode
 from vie.core.models import (CommandName, CommandRequest, CommandResult, YoutubeViewAttempt,
                              YoutubeViewResult, YoutubeViewTask)
-from vie.presentation.progress import TaskCountdown, format_summary
+from vie.presentation.progress import TaskCountdown, format_network_usage, format_summary
 from vie.services.runtime import Runtime
 
 SIGNATURE_MAX_AGE = 600
@@ -84,6 +85,17 @@ class YoutubeViews:
     def _say(self, message):
         if not self.json:
             print(message, flush=True)
+
+    def _print_task_usage(self, before):
+        if self.json or self.quiet or not isinstance(before, dict):
+            return
+        after = self.client.usage.snapshot()
+        if not isinstance(after, dict):
+            return
+        delta = {key: max(0, after.get(key, 0) - before.get(key, 0))
+                 for key in ("attempts", "bytes_received", "bytes_sent", "elapsed_s")}
+        if delta["attempts"]:
+            self._say(format_network_usage(delta, stream=sys.stdout, indent="      "))
 
     def _ensure_signature(self, *, force=False) -> str:
         now = self.clock()
@@ -202,7 +214,7 @@ class YoutubeViews:
 
         try:
             with TaskCountdown(attempt.duration, indent=indent,
-                               enabled=not self.json and not self.quiet) as countdown:
+                               enabled=not self.json and not self.quiet, clock=self.clock) as countdown:
                 countdown.wait(self.sleep)
         except KeyboardInterrupt:
             self._say(f"{indent}! timer dihentikan")
@@ -325,6 +337,7 @@ class YoutubeViews:
                 task = pending[0]
 
                 seen.add(task.task_id)
+                before_task = self.client.usage.snapshot()
                 try:
                     result = self._execute(task, identity, ok + failed + 1)
                 except AppError as error:
@@ -341,6 +354,8 @@ class YoutubeViews:
                         status = "partial"
                         self._sleep(min(10, max(2, self.delay * 2)))
                     continue
+                finally:
+                    self._print_task_usage(before_task)
                 if result.ok:
                     ok += 1
                     earned_total += result.earned or 0.0

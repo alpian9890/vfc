@@ -52,7 +52,7 @@ def _network_options(parser: argparse.ArgumentParser) -> None:
     family = parser.add_mutually_exclusive_group()
     family.add_argument("--ipv4", action="store_true", help="Gunakan IPv4 untuk koneksi API vie.")
     family.add_argument("--ipv6", action="store_true", help="Gunakan IPv6 untuk koneksi API vie.")
-    parser.add_argument("--no-spinner", action="store_true", help="Tampilkan hasil tiap request tanpa animasi.")
+    parser.add_argument("--no-spinner", action="store_true", help="Nonaktifkan animasi request; ringkasan data tetap tampil.")
     parser.add_argument("--quiet", action="store_true", help="Sembunyikan progres/ringkasan HTTP; hasil dan error tetap tampil.")
 
 

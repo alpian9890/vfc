@@ -1,7 +1,7 @@
 # viefaucet-cli
 
 Implementasi source `vie` untuk Ubuntu 24.04 amd64/arm64. Versi development:
-`0.1.0.dev6`. Spesifikasi produk tetap berada di [PRD.md](PRD.md).
+`0.1.0.dev7`. Spesifikasi produk tetap berada di [PRD.md](PRD.md).
 
 ## Status
 
@@ -31,8 +31,10 @@ browser vendor tetap diunduh terpisah oleh pemilik license.
 `vie start --youtube-views` mengerjakan task YouTube views dari offerwall
 viefaucet (Aviso) tanpa browser: `available` → `start` → touch landing →
 timer → `timer-status` → `complete`, berulang sampai daftar habis atau CTRL+C.
-Setiap request menampilkan method, status, elapsed, dan estimasi IN/OUT; timer
-tampil sebagai progress bar. Ringkasan menampilkan jumlah berhasil/gagal,
+Request memakai spinner berwarna dan elapsed pada satu baris sementara. Data
+IN/OUT tampil setelah task selesai dan pada ringkasan command. Timer memakai
+progress bar dengan refresh 25 ms dan tetap menunggu durasi penuh pada mode
+`--quiet`/`--json`. Ringkasan menampilkan jumlah berhasil/gagal,
 earned, saldo vie sebelum/sesudah, dan total data. Opsi: `--limit`,
 `--max-rounds`, `--delay`, `--wait-refresh`, `--dry-run`, `--json`, `--quiet`,
 `--no-spinner`, `--no-touch`, `--no-balance`.

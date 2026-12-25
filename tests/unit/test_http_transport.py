@@ -258,7 +258,8 @@ class HttpUnitTests(IsolatedTest):
         usage.add(metric, sent=350, received=1500)
         usage.finish(metric)
         progress.close()
-        self.assertIn("GET /api/user/me 200",stream.getvalue())
+        self.assertNotIn("GET /api/user/me",stream.getvalue())
+        self.assertEqual(stream.getvalue().count('[net]'), 1)
         self.assertIn("IN ~",stream.getvalue())
         self.assertNotIn("\x1b",stream.getvalue())
 

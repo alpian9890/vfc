@@ -533,8 +533,10 @@ vie dashboard [--json] [--ipv4 | --ipv6] [--no-spinner] [--quiet]
   berubah: exit 17. Sesi tidak dihapus karena kegagalan transport.
 - Tampilan terminal ASCII, toleran terhadap terminal sempit dan field opsional.
 - Tidak memulai browser/driver, login otomatis, atau mengambil ulang token.
-- Menampilkan elapsed time dan estimasi IN/OUT per transmisi serta ringkasan
-  command di stderr. JSON tetap bersih dan memuat `data.network`.
+- Menampilkan spinner dan elapsed time berwarna pada satu baris sementara di
+  stderr, dengan label sesuai lebar terminal. Baris dibersihkan setelah request
+  selesai. Estimasi IN/OUT tampil terpisah pada ringkasan command, serta setelah
+  task pada mode start. JSON tetap bersih dan memuat `data.network`.
 - IPv4-first berlaku lokal pada transport API, dengan fallback IPv6 bila gagal;
   flag keluarga IP merupakan override command, tanpa mengubah config/browser.
 - Data usage mencakup estimasi header HTTP dan body encoded, termasuk kegagalan
