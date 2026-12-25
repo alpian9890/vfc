@@ -16,9 +16,10 @@ import urllib.request
 
 
 ROOT = Path(__file__).resolve().parent.parent
-BUILD = ROOT / "build" / "arm64"
+ARCH = "amd64" if os.environ.get("VIE_BUILD_ARCH") == "amd64" else "arm64"
+BUILD = ROOT / "build" / ARCH
 DIST = ROOT / "dist"
-NAME = "vie-arm64"
+NAME = f"vie-{ARCH}"
 
 
 def checksum(path):
@@ -47,7 +48,7 @@ def compile_binary(mode):
         from patch_nuitka_cache import apply_cache_guard
         from vie import __version__
         apply_cache_guard()
-        key = f"{__version__}-{os.environ['GITHUB_SHA']}-arm64"
+        key = f"{__version__}-{os.environ['GITHUB_SHA']}-{ARCH}"
         options.extend(["--onefile-cache-mode=cached", f"--onefile-tempdir-spec={{HOME}}/.cache/viefaucet/runtime/{key}"])
     for name in ("tomlkit", "cloakbrowser", "playwright", "httpx", "cryptography"):
         options.append(f"--include-distribution-metadata={name}")
@@ -105,7 +106,7 @@ def package():
     from vie.core.useragents import DEFAULT_USER_AGENT, CHROME_ANDROID_STABLE, CHROME_STABLE_CHECKED_AT
 
     DIST.mkdir(exist_ok=True)
-    payload = DIST / "vie-linux-arm64"
+    payload = DIST / f"vie-linux-{ARCH}"
     payload.mkdir()
     binary = payload / NAME
     shutil.copyfile(BUILD / NAME, binary)
@@ -129,11 +130,11 @@ def package():
         "browser_bundled": False, "production_login_tested": False,
         "runtime_cache": {"mode": "cached", "private": True, "retained_builds": 2, "native_guard": True},
     }
-    (payload / "build-info-arm64.json").write_text(json.dumps(info, indent=2, sort_keys=True) + "\n")
+    (payload / f"build-info-{ARCH}.json").write_text(json.dumps(info, indent=2, sort_keys=True) + "\n")
     for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
         shutil.copyfile(ROOT / name, payload / name)
     collect_notices(payload / "licenses")
-    with tarfile.open(DIST / "vie-linux-arm64.tar.gz", "w:gz") as archive:
+    with tarfile.open(DIST / f"vie-linux-{ARCH}.tar.gz", "w:gz") as archive:
         archive.add(payload, arcname=payload.name)
     print(json.dumps({"binary_bytes": binary.stat().st_size, "sha256": checksum(binary)}))
 
@@ -144,8 +145,9 @@ def main():
     args = parser.parse_args()
     if os.environ.get("GITHUB_ACTIONS") != "true":
         parser.error("Build/packaging hanya dijalankan di GitHub Actions; lokal untuk edit dan test source.")
-    if platform.system() != "Linux" or platform.machine().lower() not in {"arm64", "aarch64"}:
-        parser.error("Workflow testing ini memerlukan runner Linux ARM64 native.")
+    native = {"amd64": {"x86_64", "amd64"}, "arm64": {"arm64", "aarch64"}}[ARCH]
+    if platform.system() != "Linux" or platform.machine().lower() not in native:
+        parser.error(f"Workflow ini memerlukan runner Linux {ARCH} native.")
     if args.stage == "package":
         package()
     else:

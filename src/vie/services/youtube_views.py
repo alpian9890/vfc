@@ -102,6 +102,11 @@ class YoutubeViews:
             raise AppError("identity_missing", "Aviso tidak mengembalikan hash pengguna.", ExitCode.API_CONTRACT)
         return Identity(aviso.user_id, aviso.email, aviso.hash)
 
+    def _start(self, task, signature):
+        return self.client.start(task_id=task.task_id, email=self.session.identity.email,
+                                 user_id=self.vie_user_id, signature=signature,
+                                 platform=self.platform)
+
     @property
     def vie_user_id(self):
         return self.session.identity.user_id
@@ -169,16 +174,12 @@ class YoutubeViews:
         try:
             signature = self._ensure_signature()
             try:
-                data = self.client.start(task_id=task.task_id, email=self.session.identity.email,
-                                         user_id=self.vie_user_id, signature=signature,
-                                         platform=self.platform)
+                data = self._start(task, signature)
             except AppError as error:
-                if error.code != "aviso_signature_required":
+                if error.code not in {"aviso_signature_required", "aviso_forbidden"}:
                     raise
                 signature = self._ensure_signature(force=True)
-                data = self.client.start(task_id=task.task_id, email=self.session.identity.email,
-                                         user_id=self.vie_user_id, signature=signature,
-                                         platform=self.platform)
+                data = self._start(task, signature)
             attempt = YoutubeViewAttempt(
                 task_id=task.task_id, attempt_id=int(data["attemptId"]),
                 video_id=data.get("videoId"), url=data.get("url"),

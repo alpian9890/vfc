@@ -1,0 +1,111 @@
+name: Build Linux binaries
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: binaries-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+            python_arch: x64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            python_arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      VIE_BUILD_ARCH: ${{ matrix.arch }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      CLOAKBROWSER_AUTO_UPDATE: 'false'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.16'
+          architecture: ${{ matrix.python_arch }}
+      - name: Install native tools (CI only)
+        run: |
+          echo "NUITKA_CACHE_DIR=$RUNNER_TEMP/nuitka-cache" >> "$GITHUB_ENV"
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y clang patchelf ccache
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install --only-binary=:all: setuptools==84.2.1 wheel==0.48.0 packaging==26.4
+          python -m pip install --only-binary=:all: -r requirements/linux-runtime.lock
+          python -m pip install --no-build-isolation -r requirements/build.lock
+          python -m pip install --no-deps --no-build-isolation .
+          python -m pip check
+      - name: Run offline source tests
+        run: python -B -m unittest discover -s tests -v
+      - name: Verify native privileged owner transitions
+        run: sudo "$(command -v python)" -B -m unittest tests.unit.test_storage.StorageTests.test_sudo_state_operations_drop_rights_and_restore_on_failure -v
+      - name: Restore native compilation cache
+        id: compiler-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.NUITKA_CACHE_DIR }}
+          key: nuitka-clang-${{ matrix.arch }}-${{ hashFiles('requirements/*.lock', 'tools/build.py', 'tools/nuitka-package.config.yml') }}-${{ github.sha }}
+          restore-keys: |
+            nuitka-clang-${{ matrix.arch }}-${{ hashFiles('requirements/*.lock', 'tools/build.py', 'tools/nuitka-package.config.yml') }}-
+            nuitka-clang-${{ matrix.arch }}-
+      - name: Compile standalone first
+        id: standalone
+        run: python -B tools/build.py standalone
+      - name: Check standalone SDK and driver
+        run: python -B tools/smoke_binary.py build/${{ matrix.arch }}/vie_entrypoint.dist/vie-${{ matrix.arch }} --standalone
+      - name: Compile onefile
+        run: python -B tools/build.py onefile
+      - name: Check onefile and self-install
+        run: python -B tools/smoke_binary.py build/${{ matrix.arch }}/vie-${{ matrix.arch }}
+      - name: Check runtime cache security and warm startup
+        run: python -B tools/smoke_runtime_cache.py build/${{ matrix.arch }}/vie-${{ matrix.arch }}
+      - name: Check minimal Ubuntu without Python or Node
+        run: |
+          docker run --rm --network none \
+            -e VIE_BUILD_ARCH=${{ matrix.arch }} \
+            -v "$PWD/build/${{ matrix.arch }}/vie-${{ matrix.arch }}:/artifact/vie-${{ matrix.arch }}:ro" \
+            -v "$PWD/tools/smoke_minimal.sh:/smoke.sh:ro" \
+            ubuntu:24.04 /bin/sh /smoke.sh
+      - name: Package binary, checksum, metadata and notices
+        run: python -B tools/build.py package
+      - name: Upload testing artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vie-linux-${{ matrix.arch }}-${{ github.sha }}
+          path: dist/vie-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Upload compilation reports on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.arch }}-build-diagnostics-${{ github.run_id }}
+          path: build/${{ matrix.arch }}/report-*.xml
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Save compilation cache even after a smoke failure
+        if: always() && steps.standalone.outcome == 'success' && steps.compiler-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.NUITKA_CACHE_DIR }}
+          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}

@@ -19,7 +19,8 @@ def main():
         raise SystemExit("Cache smoke runs only on disposable GitHub runners")
     binary = Path(sys.argv[1]).resolve(strict=True)
     root = Path(pwd.getpwuid(os.geteuid()).pw_dir) / ".cache/viefaucet/runtime"
-    current = root / f"{__version__}-{os.environ['GITHUB_SHA']}-arm64"
+    arch = "amd64" if os.environ.get("VIE_BUILD_ARCH") == "amd64" else "arm64"
+    current = root / f"{__version__}-{os.environ['GITHUB_SHA']}-{arch}"
 
     def run(expected=0):
         started = time.perf_counter()

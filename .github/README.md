@@ -1,6 +1,6 @@
 # GitHub Actions
 
-`workflows/build-arm64.yml` membangun binary testing pada runner native
+`workflows/build.yml` membangun binary testing pada runner native amd64 dan
 `ubuntu-24.04-arm`, melalui push kode ke main atau manual dispatch. Permission
 workflow hanya `contents: read`; PAT pengguna tidak disimpan pada workflow.
 

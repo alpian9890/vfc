@@ -1,20 +1,20 @@
 #!/bin/sh
-# Runs inside a disposable native ARM64 Ubuntu 24.04 container, without network.
+# Runs inside a disposable native Ubuntu 24.04 container, without network.
 set -eu
-test "$(uname -m)" = aarch64
+case "$(uname -m)" in aarch64|x86_64) ;; *) exit 1;; esac
 ! command -v python3
 ! command -v node
 # A bind mount retains the host runner UID. A root self-install must use a
 # root-owned copy, just as extracting the downloaded archive as root would.
-cp /artifact/vie-arm64 /tmp/vie-arm64
-chmod 755 /tmp/vie-arm64
-case "$(/tmp/vie-arm64 --version)" in
+cp /artifact/vie-${VIE_BUILD_ARCH:-arm64} /tmp/vie-${VIE_BUILD_ARCH:-arm64}
+chmod 755 /tmp/vie-${VIE_BUILD_ARCH:-arm64}
+case "$(/tmp/vie-${VIE_BUILD_ARCH:-arm64} --version)" in
     'vie '[0-9]*) ;;
     *) exit 1 ;;
 esac
 cd /tmp
-/tmp/vie-arm64 login --help >/dev/null
-/tmp/vie-arm64 install --prefix /opt/vie-test --no-env
+/tmp/vie-${VIE_BUILD_ARCH:-arm64} login --help >/dev/null
+/tmp/vie-${VIE_BUILD_ARCH:-arm64} install --prefix /opt/vie-test --no-env
 if /opt/vie-test/bin/vie doctor --check-driver --json > /tmp/doctor.json; then
     :
 else

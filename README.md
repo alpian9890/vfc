@@ -42,20 +42,20 @@ memakai HTTPS keep-alive, gzip/deflate, dan IPv4-first dengan fallback IPv6.
 `--no-spinner`, `--quiet`, `--ipv4`, `--ipv6`, serta metrik `--json` dijelaskan di
 [panduan performa](docs/performance.md), termasuk cache runtime binary.
 
-## Binary testing ARM64
+## Binary testing (amd64 + arm64)
 
-Workflow [Build Linux ARM64 testing binary](https://github.com/alpian9890/vfc/actions/workflows/build-arm64.yml)
-membangun di runner native `ubuntu-24.04-arm`, tanpa build di mesin lokal.
-Artifact `vie-linux-arm64-<commit>` berisi arsip `vie-linux-arm64.tar.gz`: binary,
+Workflow [Build Linux binaries](https://github.com/alpian9890/vfc/actions/workflows/build.yml)
+membangun di runner native `ubuntu-24.04` (amd64) dan `ubuntu-24.04-arm` (arm64), tanpa build di mesin lokal.
+Artifact `vie-linux-<arch>-<commit>` berisi arsip `vie-linux-<arch>.tar.gz`: binary,
 checksum SHA-256, build-info, dan notices. Ini artifact development untuk uji
 manual, belum merupakan rilis MVP yang teruji di dua arsitektur.
 
-Setelah arsip diekstrak, jalankan dari folder `vie-linux-arm64`:
+Setelah arsip diekstrak, jalankan dari folder `vie-linux-<arch>`:
 
 ```bash
-sha256sum -c vie-arm64.sha256
-./vie-arm64 --version
-./vie-arm64 install --prefix "$HOME/.local"
+sha256sum -c vie-<arch>.sha256
+./vie-<arch> --version
+./vie-<arch> install --prefix "$HOME/.local"
 "$HOME/.local/bin/vie" doctor --check-driver
 "$HOME/.local/bin/vie" login --help
 ```
