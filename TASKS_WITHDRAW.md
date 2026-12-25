@@ -272,37 +272,37 @@ Detail:
 - [x] Verifikasi data akun (USDT address verified).
 - [x] Keputusan dual solver (manual/codex) + artefak diagnostic.
 
-### W1 — Adapter read-only
-- [ ] `WithdrawClient`: methods, address, history, fee.
-- [ ] Model `WithdrawMethod`, `WithdrawAddress`.
-- [ ] Test parsing dengan fixture JSON nyata (disanitasi).
+### W1 — Adapter read-only (selesai)
+- [x] `WithdrawClient`: methods, address, history, fee.
+- [x] Model `WithdrawMethod`, `WithdrawAddress`.
+- [x] Test parsing dengan fixture JSON nyata (disanitasi).
 
-### W2 — Tabel & detail wallet
-- [ ] `vie wd` menampilkan tabel (code, provider, min, pool, rate, address).
-- [ ] `--wallet` menampilkan detail + perhitungan amount.
-- [ ] Masking address di output teks.
+### W2 — Tabel & detail wallet (selesai)
+- [x] `vie wd` menampilkan tabel (code, provider, min, pool, rate, address).
+- [x] `--wallet` menampilkan detail + perhitungan amount.
+- [x] Masking address di output teks.
 
-### W3 — Validasi & dry-run
-- [ ] Resolusi wallet/ provider, amount max/angka, min, saldo.
-- [ ] `--submit yes` gate; tanpa itu dry-run tanpa POST.
-- [ ] `--history` dan `--json`.
+### W3 — Validasi & dry-run (selesai)
+- [x] Resolusi wallet/ provider, amount max/angka, min, saldo.
+- [x] `--submit yes` gate; tanpa itu dry-run tanpa POST.
+- [x] `--history` dan `--json`.
 
-### W4 — Captcha manual
-- [ ] `GET /api/ct`, simpan raw + sheet bergrid + json (timestamp).
-- [ ] Prompt koordinat, `--captcha-coords`, `--captcha none`.
-- [ ] Marked image + validasi rentang koordinat.
+### W4 — Captcha manual (selesai)
+- [x] `GET /api/ct`, simpan raw + sheet bergrid + json (timestamp).
+- [x] Prompt koordinat, `--captcha-coords`, `--captcha none`.
+- [x] Marked image + validasi rentang koordinat.
 
-### W5 — Captcha via codex
-- [ ] Deteksi `codex` di PATH, pesan jelas bila tidak ada (exit 14).
-- [ ] Jalankan subprocess tanpa shell, timeout configurable.
-- [ ] Parse `x,y` + objek, simpan raw reply tersanitasi.
-- [ ] Test dengan fake `codex` script (bukan model asli).
+### W5 — Captcha via codex (selesai)
+- [x] Deteksi `codex` di PATH, pesan jelas bila tidak ada (exit 14).
+- [x] Jalankan subprocess tanpa shell, timeout configurable.
+- [x] Parse `x,y` + objek, simpan raw reply tersanitasi.
+- [x] Test dengan fake `codex` script (bukan model asli).
 
-### W6 — Submit & verifikasi
-- [ ] Bentuk token captcha, POST withdraw.
-- [ ] Tangani 403/reload dengan captcha baru (maks 3).
-- [ ] Baca ulang history untuk konfirmasi status.
-- [ ] Tampilkan sisa saldo sebelum/sesudah.
+### W6 — Submit & verifikasi (selesai)
+- [x] Bentuk token captcha, POST withdraw.
+- [x] Tangani 403/reload dengan captcha baru (maks 3).
+- [x] Baca ulang history untuk konfirmasi status.
+- [x] Tampilkan sisa saldo sebelum/sesudah.
 
 ### W7 — Hardening
 - [ ] Redaksi token/address di log; artefak 0600.
